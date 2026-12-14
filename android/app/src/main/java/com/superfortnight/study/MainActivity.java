@@ -62,10 +62,11 @@ public class MainActivity extends Activity {
     private byte[] download(String name) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(REMOTE_ROOT + name).openConnection();
+            connection = (HttpURLConnection) new URL(REMOTE_ROOT + name + "?fresh=" + System.currentTimeMillis()).openConnection();
             connection.setConnectTimeout(4000);
             connection.setReadTimeout(4000);
-            connection.setRequestProperty("Cache-Control", "no-cache");
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
+            connection.setRequestProperty("Pragma", "no-cache");
             connection.setUseCaches(false);
             if (connection.getResponseCode() != 200) return null;
             try (InputStream input = connection.getInputStream()) { return readBytes(input); }

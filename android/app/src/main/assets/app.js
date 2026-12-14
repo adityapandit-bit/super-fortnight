@@ -124,7 +124,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-calendar-links';
+const APP_UPDATE_VERSION = '2026-12-15-formatted-notes';
 const updatePopup = $('#update-popup');
 if (updatePopup && !window.StudyUpdater && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -318,3 +318,18 @@ document.addEventListener('touchend', () => {
   else { indicator.hidden = false; indicator.textContent = 'Open Profile → Check for updates to refresh.'; setTimeout(() => { indicator.hidden = true; }, 3500); }
 }, {passive:true});
 document.addEventListener('touchcancel', () => { refreshStart = null; refreshDistance = 0; $('#refresh-indicator').hidden = true; }, {passive:true});
+
+// Only a small safe formatting subset is persisted; pasted content is plain text.
+function sanitizeRichNote(html) {
+  const template = document.createElement('template'); template.innerHTML = html;
+  const allowed = new Set(['B','STRONG','I','EM','U','BR','DIV','P','UL','OL','LI']);
+  function clean(parent) { for (const child of Array.from(parent.childNodes)) { if (child.nodeType === Node.TEXT_NODE) continue; if (child.nodeType !== Node.ELEMENT_NODE) { child.remove(); continue; } if (['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH'].includes(child.tagName)) { child.remove(); continue; } clean(child); if (!allowed.has(child.tagName)) { child.replaceWith(...Array.from(child.childNodes)); continue; } for (const attr of Array.from(child.attributes)) child.removeAttribute(attr.name); } }
+  clean(template.content); return template.innerHTML;
+}
+const richEditor = $('#rich-note');
+if (richEditor) {
+  richEditor.innerHTML = sanitizeRichNote(storage.get('sf-rich-note', ''));
+  richEditor.addEventListener('input', () => { storage.set('sf-rich-note', sanitizeRichNote(richEditor.innerHTML)); $('#rich-note-status').textContent = 'Saved on this device'; });
+  richEditor.addEventListener('paste', event => { event.preventDefault(); const text = (event.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, text); });
+  document.querySelectorAll('.rich-toolbar button').forEach(button => { button.addEventListener('mousedown', event => event.preventDefault()); button.addEventListener('click', () => { richEditor.focus(); document.execCommand(button.dataset.format, false, null); storage.set('sf-rich-note', sanitizeRichNote(richEditor.innerHTML)); }); });
+}

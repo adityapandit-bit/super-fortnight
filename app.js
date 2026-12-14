@@ -37,13 +37,17 @@ function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 10
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 // Each workspace area has its own screen; hash links also support Android Back.
-const pageNames = { home: 'Dashboard', planning: 'Study journey', 'study-toolkit': 'Study toolkit', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', wellness: 'Wellness', sounds: 'Focus sounds', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+const journeyPages = ['exams', 'habits', 'wellness', 'sounds'];
+const toolkitPages = ['flashcards', 'practice', 'search', 'clips'];
 function showPage() {
   const requested = location.hash.slice(1) || 'home';
   const page = Object.prototype.hasOwnProperty.call(pageNames, requested) ? requested : 'home';
   document.querySelector('.welcome').hidden = page !== 'home';
   document.querySelector('.overview').hidden = page !== 'home';
-  ['planning', 'study-toolkit', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
+  document.getElementById('planning').hidden = !journeyPages.includes(page);
+  document.getElementById('study-toolkit').hidden = !toolkitPages.includes(page);
+  [...journeyPages, ...toolkitPages, 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
   const workspace = document.querySelector('.workspace-grid');
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);

@@ -7,6 +7,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
                 if (mime == null) return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
                 byte[] content = download(name);
                 if (content == null) {
+                    if ("index.html".equals(name)) runOnUiThread(() -> Toast.makeText(MainActivity.this, "Could not check online updates. Showing the version installed on this device.", Toast.LENGTH_LONG).show());
                     try (InputStream input = getAssets().open(name)) { content = readBytes(input); }
                     catch (Exception ignored) { return null; }
                 }
@@ -63,8 +65,8 @@ public class MainActivity extends Activity {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(REMOTE_ROOT + name + "?fresh=" + System.currentTimeMillis()).openConnection();
-            connection.setConnectTimeout(4000);
-            connection.setReadTimeout(4000);
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(10000);
             connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
             connection.setRequestProperty("Pragma", "no-cache");
             connection.setUseCaches(false);

@@ -90,3 +90,17 @@ function renderSubjects(openId) {
 }
 $('#subject-form')?.addEventListener('submit', event => { event.preventDefault(); const input = $('#subject-input'); const name = input.value.trim(); if (!name) return; const id = `${Date.now()}-${Math.random()}`; subjects.push({ id, name, chapters: [] }); input.value = ''; storage.set('sf-subjects', subjects); renderSubjects(id); });
 renderSubjects();
+
+// Increase this version when a future web update should be announced.
+const APP_UPDATE_VERSION = '2026-12-14-subjects';
+const updatePopup = $('#update-popup');
+if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
+  updatePopup.hidden = false;
+  $('#update-now').focus();
+  $('#update-now').addEventListener('click', () => {
+    storage.set('sf-update-seen', APP_UPDATE_VERSION);
+    updatePopup.hidden = true;
+    window.location.reload();
+  });
+  $('#update-later').addEventListener('click', () => { updatePopup.hidden = true; });
+}

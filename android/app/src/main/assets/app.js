@@ -124,7 +124,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-organization-bundle';
+const APP_UPDATE_VERSION = '2026-12-15-pin-refresh';
 const updatePopup = $('#update-popup');
 if (updatePopup && !window.StudyUpdater && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -281,3 +281,32 @@ function endTour() { tourOverlay.hidden = true; storage.set('sf-tour-complete', 
 if (tourOverlay && !storage.get('sf-tour-complete', false)) { renderTour(); tourOverlay.hidden = false; }
 $('#tour-next')?.addEventListener('click', () => { if (tourIndex === tour.length - 1) endTour(); else { tourIndex++; renderTour(); } });
 $('#tour-skip')?.addEventListener('click', endTour);
+
+let pinnedNote = storage.get('sf-note-pinned', false) === true;
+function renderPinnedNote() {
+  const note = $('#notes-input'), card = $('#home-pinned-note'), button = $('#pin-note'); if (!note || !card || !button) return;
+  button.textContent = pinnedNote ? '★ Unpin from dashboard' : '☆ Pin to dashboard'; button.setAttribute('aria-pressed', String(pinnedNote));
+  card.hidden = !pinnedNote; const text = note.value.trim(); $('#home-pinned-note-text').textContent = text ? (text.length > 180 ? `${text.slice(0,180)}…` : text) : 'Your pinned note is empty. Tap to write something.';
+}
+$('#pin-note')?.addEventListener('click', () => { pinnedNote = !pinnedNote; storage.set('sf-note-pinned', pinnedNote); renderPinnedNote(); });
+$('#notes-input')?.addEventListener('input', renderPinnedNote); renderPinnedNote();
+
+// Pulling down at the top checks for updates without reloading or discarding form input.
+let refreshStart = null, refreshDistance = 0;
+document.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1 || window.scrollY > 0 || event.target.closest('input,textarea,select,button,.sidebar,.update-overlay,.bottom-nav')) return;
+  refreshStart = {x:event.touches[0].clientX,y:event.touches[0].clientY}; refreshDistance = 0;
+}, {passive:true});
+document.addEventListener('touchmove', event => {
+  if (!refreshStart || event.touches.length !== 1 || window.scrollY > 0) return;
+  const dx = event.touches[0].clientX - refreshStart.x, dy = event.touches[0].clientY - refreshStart.y;
+  if (Math.abs(dx) > Math.abs(dy)) { refreshStart = null; $('#refresh-indicator').hidden = true; return; }
+  refreshDistance = dy; const indicator = $('#refresh-indicator'); indicator.hidden = dy < 45; indicator.textContent = dy >= 100 ? '↑ Release to check for updates' : '↓ Pull to check for updates';
+}, {passive:true});
+document.addEventListener('touchend', () => {
+  if (!refreshStart) return; const shouldCheck = refreshDistance >= 100; refreshStart = null; refreshDistance = 0; const indicator = $('#refresh-indicator');
+  if (!shouldCheck) { indicator.hidden = true; return; }
+  if (window.StudyUpdater && typeof window.StudyUpdater.checkForUpdates === 'function') { indicator.hidden = true; window.StudyUpdater.checkForUpdates(); }
+  else { indicator.hidden = false; indicator.textContent = 'Open Profile → Check for updates to refresh.'; setTimeout(() => { indicator.hidden = true; }, 3500); }
+}, {passive:true});
+document.addEventListener('touchcancel', () => { refreshStart = null; refreshDistance = 0; $('#refresh-indicator').hidden = true; }, {passive:true});

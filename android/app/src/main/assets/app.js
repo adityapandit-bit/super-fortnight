@@ -92,7 +92,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-14-practice-formats';
+const APP_UPDATE_VERSION = '2026-12-14-preview-release';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;

@@ -12,15 +12,22 @@ $('#notes-input').addEventListener('input', (event) => storage.set('sf-notes', e
 function renderTasks() {
   const list = $('#task-list');
   list.replaceChildren();
-  tasks.forEach((task) => {
+  const filter = $('#task-filter')?.value || 'all'; const sort = $('#task-sort')?.value || 'newest'; const tagFilter = ($('#task-tag-filter')?.value || '').trim().toLocaleLowerCase();
+  const visible = tasks.map((task, index) => ({task,index})).filter(({task}) => (filter === 'all' || (filter === 'open' && !task.done) || (filter === 'done' && task.done) || (filter === 'pinned' && task.pinned)) && (!tagFilter || (task.tags || []).some(tag => tag.toLocaleLowerCase().includes(tagFilter))));
+  const priorityOrder = {high: 0, normal: 1, low: 2};
+  visible.sort((a,b) => Number(!!b.task.pinned) - Number(!!a.task.pinned) || (sort === 'oldest' ? a.index - b.index : sort === 'name' ? a.task.text.localeCompare(b.task.text) : sort === 'priority' ? (priorityOrder[a.task.priority || 'normal'] - priorityOrder[b.task.priority || 'normal']) || b.index - a.index : b.index - a.index));
+  visible.forEach(({task}) => {
     const row = document.createElement('div'); row.className = `task-item${task.done ? ' done' : ''}`;
     const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = task.done; checkbox.setAttribute('aria-label', `Mark ${task.text} complete`);
     checkbox.addEventListener('change', () => { task.done = checkbox.checked; saveTasks(); });
-    const label = document.createElement('label'); label.textContent = task.text;
+    const info = document.createElement('div'); info.className = 'task-item-info'; const label = document.createElement('label'); label.textContent = task.text; info.append(label);
+    const metadata = document.createElement('small'); metadata.className = 'task-metadata'; metadata.textContent = [task.priority === 'high' ? 'HIGH PRIORITY' : task.priority === 'low' ? 'LOW PRIORITY' : '', ...(task.tags || []).map(tag => `#${tag}`)].filter(Boolean).join(' · '); info.append(metadata);
+    const pin = document.createElement('button'); pin.className = 'pin-task'; pin.type = 'button'; pin.textContent = task.pinned ? '★' : '☆'; pin.setAttribute('aria-label', `${task.pinned ? 'Unpin' : 'Pin'} ${task.text}`); pin.setAttribute('aria-pressed', String(!!task.pinned)); pin.addEventListener('click', () => { task.pinned = !task.pinned; saveTasks(); });
     const remove = document.createElement('button'); remove.className = 'delete-task'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${task.text}`);
     remove.addEventListener('click', () => { tasks = tasks.filter((item) => item.id !== task.id); saveTasks(); });
-    row.append(checkbox, label, remove); list.append(row);
+    row.append(checkbox, info, pin, remove); list.append(row);
   });
+  if (!visible.length && tasks.length) { const empty = document.createElement('p'); empty.className = 'journey-note'; empty.textContent = 'No tasks match these filters.'; list.append(empty); }
   const completed = tasks.filter((task) => task.done).length;
   $('#remaining-count').textContent = tasks.length - completed;
   $('#completed-count').textContent = completed;
@@ -28,7 +35,8 @@ function renderTasks() {
   $('#empty-tasks').hidden = tasks.length > 0;
 }
 function saveTasks() { storage.set('sf-tasks', tasks); renderTasks(); }
-$('#task-form').addEventListener('submit', (event) => { event.preventDefault(); const input = $('#task-input'); const text = input.value.trim(); if (!text) return; tasks.push({ id: `${Date.now()}-${Math.random()}`, text, done: false }); input.value = ''; saveTasks(); });
+$('#task-form').addEventListener('submit', (event) => { event.preventDefault(); const input = $('#task-input'); const text = input.value.trim(); if (!text) return; const tags = $('#task-tags').value.split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 10); tasks.push({ id: `${Date.now()}-${Math.random()}`, text, done: false, tags, priority: $('#task-priority').value, pinned: false }); input.value = ''; $('#task-tags').value = ''; saveTasks(); });
+['task-filter','task-sort','task-tag-filter'].forEach(id => document.getElementById(id)?.addEventListener('input', renderTasks));
 $('#session-count').textContent = sessions;
 const duration = 25 * 60;
 let remaining = duration, deadline = null, interval = null;
@@ -57,8 +65,9 @@ function showPage() {
   document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${page}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }
-$('#page-back').addEventListener('click', () => { if (location.hash && location.hash !== '#home') location.hash = '#home'; });
-window.addEventListener('hashchange', showPage);
+const pageTrail = []; let previousPageHash = location.hash || '#home'; let navigatingBack = false;
+$('#page-back').addEventListener('click', () => { const target = pageTrail.pop() || '#home'; navigatingBack = true; if ((location.hash || '#home') === target) { navigatingBack = false; return; } location.hash = target; });
+window.addEventListener('hashchange', () => { if (!navigatingBack) pageTrail.push(previousPageHash); navigatingBack = false; previousPageHash = location.hash || '#home'; showPage(); });
 showPage();
 renderTasks(); renderTimer();
 
@@ -115,7 +124,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-navigation-update';
+const APP_UPDATE_VERSION = '2026-12-15-organization-bundle';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -251,3 +260,24 @@ renderHomeSummary();
 document.addEventListener('submit', () => setTimeout(renderHomeSummary, 0));
 document.addEventListener('change', () => setTimeout(renderHomeSummary, 0));
 document.addEventListener('click', () => setTimeout(renderHomeSummary, 0));
+
+const themeSelect = $('#theme-select');
+function applyTheme(theme) { const dark = theme === 'dark'; document.body.classList.toggle('dark', dark); if (themeSelect) themeSelect.value = dark ? 'dark' : 'light'; }
+applyTheme(storage.get('sf-theme', 'light'));
+themeSelect?.addEventListener('change', () => { storage.set('sf-theme', themeSelect.value); applyTheme(themeSelect.value); });
+const quickToggle = $('#quick-toggle'), quickMenu = $('#quick-menu');
+quickToggle?.addEventListener('click', () => { const opening = quickMenu.hidden; quickMenu.hidden = !opening; quickToggle.setAttribute('aria-expanded', String(opening)); });
+quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : $('#notes-input'); field?.focus(); }, 50); }));
+const tour = [
+  ['Welcome to Super Fortnight', 'Your cozy place for studying, planning and making progress.'],
+  ['Find your way around', 'Use the bottom tabs for the main pages and the workspace menu for every tool.'],
+  ['Plan your day', 'Add tasks, pin important ones, and track exams and your study habits.'],
+  ['Practise your way', 'Create flashcards, try practice questions and keep your notes close.'],
+  ['Make it yours', 'Open your profile to set your name and choose a light or dark appearance.']
+];
+let tourIndex = 0; const tourOverlay = $('#tour-overlay');
+function renderTour() { $('#tour-step-label').textContent = `GETTING STARTED · ${tourIndex + 1} / ${tour.length}`; $('#tour-title').textContent = tour[tourIndex][0]; $('#tour-description').textContent = tour[tourIndex][1]; $('#tour-next').textContent = tourIndex === tour.length - 1 ? 'Let’s go ↗' : 'Next ↗'; }
+function endTour() { tourOverlay.hidden = true; storage.set('sf-tour-complete', true); }
+if (tourOverlay && !storage.get('sf-tour-complete', false)) { renderTour(); tourOverlay.hidden = false; }
+$('#tour-next')?.addEventListener('click', () => { if (tourIndex === tour.length - 1) endTour(); else { tourIndex++; renderTour(); } });
+$('#tour-skip')?.addEventListener('click', endTour);

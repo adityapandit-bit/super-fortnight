@@ -37,7 +37,7 @@ function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 10
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 // Each workspace area has its own screen; hash links also support Android Back.
-const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', wellness: 'Wellness', sounds: 'Focus sounds', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'My profile', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'My profile', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
 const journeyPages = ['exams', 'habits', 'wellness', 'sounds'];
 const toolkitPages = ['flashcards', 'practice', 'search', 'clips'];
 function showPage() {
@@ -47,7 +47,7 @@ function showPage() {
   document.querySelector('.overview').hidden = page !== 'home';
   document.getElementById('planning').hidden = !journeyPages.includes(page);
   document.getElementById('study-toolkit').hidden = !toolkitPages.includes(page);
-  [...journeyPages, ...toolkitPages, 'mindmap', 'vocabulary', 'profile', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
+  [...journeyPages, ...toolkitPages, 'challenges', 'mindmap', 'vocabulary', 'profile', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
   const workspace = document.querySelector('.workspace-grid');
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
@@ -112,7 +112,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-profile-page';
+const APP_UPDATE_VERSION = '2026-12-15-challenges-page';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -223,3 +223,16 @@ function renderProfile() {
 $('#profile-form')?.addEventListener('submit', event => { event.preventDefault(); userProfile = {name:$('#profile-name-input').value.trim(),grade:$('#profile-class-input').value.trim(),goal:$('#profile-goal-input').value.trim()}; storage.set('sf-profile', userProfile); renderProfile(); $('#profile-saved').textContent = 'Profile saved on this device ✦'; });
 $('#profile-refresh')?.addEventListener('click', () => window.location.reload());
 renderProfile();
+
+let challenge = storage.get('sf-challenge', null);
+function renderChallenge() {
+  const display = $('#challenge-display'); if (!display) return; display.replaceChildren(); if (!challenge || !Array.isArray(challenge.days)) return;
+  const card = document.createElement('div'); card.className='challenge-card';
+  const title = document.createElement('h3'); title.textContent=challenge.name;
+  const progress = document.createElement('p'); const done = challenge.days.length >= challenge.target; progress.textContent = done ? `Amazing work! You reached ${challenge.target} study days ✦` : `${challenge.days.length} of ${challenge.target} study days complete`;
+  const track = document.createElement('div'); track.className='progress-track'; track.setAttribute('role','progressbar'); track.setAttribute('aria-label','Challenge progress'); track.setAttribute('aria-valuemin','0'); track.setAttribute('aria-valuemax',String(challenge.target)); track.setAttribute('aria-valuenow',String(Math.min(challenge.days.length,challenge.target))); const fill=document.createElement('span'); fill.style.width=`${Math.min(100,challenge.days.length / challenge.target * 100)}%`; track.append(fill);
+  const actions=document.createElement('div'); actions.className='challenge-actions'; const mark=document.createElement('button'); mark.type='button'; mark.className='dark-button'; const today=localDay(new Date()); mark.disabled=done || challenge.days.includes(today); mark.textContent=done ? 'Challenge complete ✓' : mark.disabled ? 'Today is complete ✓' : 'Mark today complete ↗'; mark.addEventListener('click', () => { const date=localDay(new Date()); if (!challenge.days.includes(date) && challenge.days.length < challenge.target) challenge.days.push(date); storage.set('sf-challenge',challenge); renderChallenge(); });
+  const remove=document.createElement('button'); remove.type='button'; remove.className='challenge-remove'; remove.textContent='Remove challenge'; remove.addEventListener('click', () => { if (!window.confirm('Remove this challenge and its progress?')) return; challenge=null; storage.set('sf-challenge',null); renderChallenge(); }); actions.append(mark,remove); card.append(title,progress,track,actions); display.append(card);
+}
+$('#challenge-form')?.addEventListener('submit', event => { event.preventDefault(); const name=$('#challenge-name').value.trim(); if (!name) return; if (challenge && !window.confirm('Replace your current challenge and its progress?')) return; challenge={name,target:Number($('#challenge-target').value),days:[]}; storage.set('sf-challenge',challenge); event.target.reset(); renderChallenge(); });
+renderChallenge();

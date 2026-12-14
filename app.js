@@ -126,7 +126,7 @@ renderSubjects();
 // Increase this version when a future web update should be announced.
 const APP_UPDATE_VERSION = '2026-12-15-organization-bundle';
 const updatePopup = $('#update-popup');
-if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
+if (updatePopup && !window.StudyUpdater && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
   $('#update-now').focus();
   $('#update-now').addEventListener('click', () => {
@@ -233,7 +233,7 @@ function renderProfile() {
   $('#profile-class-display').textContent = userProfile.grade || 'Make this space yours.';
 }
 $('#profile-form')?.addEventListener('submit', event => { event.preventDefault(); userProfile = {name:$('#profile-name-input').value.trim(),grade:$('#profile-class-input').value.trim(),goal:$('#profile-goal-input').value.trim()}; storage.set('sf-profile', userProfile); renderProfile(); $('#profile-saved').textContent = 'Profile saved on this device ✦'; });
-$('#profile-refresh')?.addEventListener('click', () => window.location.reload());
+$('#profile-refresh')?.addEventListener('click', () => { if (window.StudyUpdater && typeof window.StudyUpdater.checkForUpdates === 'function') window.StudyUpdater.checkForUpdates(); else window.location.reload(); });
 renderProfile();
 
 let challenge = storage.get('sf-challenge', null);

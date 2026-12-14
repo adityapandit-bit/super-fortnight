@@ -1,8 +1,8 @@
 {
-  "version": "96991bc74969dc72",
+  "version": "1e373d24abadc532",
   "files": {
     "index.html": "8fb47cd6b13dfa07d89df00f1cefab158061799f05b41d4cbf8930dda7bd80b7",
-    "app.js": "6eb42fbaabb337017f5a55503049d4976a26970441d3004b7c343264d57bf909",
+    "app.js": "e90d3eab8211eda693baba4ac1b8159863c8838b3267aa61ced21081a41b002a",
     "styles.css": "249818ca6f3e72134fb0a108ab25918fff33a2c9c3763f2ece9e1930f6d8545d",
     "assets/logo.png": "abb882243e9bd1112ca08517910da36f456ec39fbd25911dd946e9669d90ef0a"
   }

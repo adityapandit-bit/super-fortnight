@@ -36,7 +36,23 @@ function renderTimer() { const minutes = Math.floor(remaining / 60); const secon
 function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); renderTimer(); if (remaining === 0) { clearInterval(interval); interval = null; deadline = null; sessions++; storage.set('sf-sessions', sessions); $('#session-count').textContent = sessions; $('#timer-toggle').innerHTML = 'Start again <span>↗</span>'; $('#timer-status').textContent = 'SESSION COMPLETE!'; } }
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
-document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('click', () => { document.querySelectorAll('.nav-link').forEach((item) => item.classList.remove('active')); link.classList.add('active'); }));
+// Each workspace area has its own screen; hash links also support Android Back.
+const pageNames = { home: 'Dashboard', planning: 'Study journey', 'study-toolkit': 'Study toolkit', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+function showPage() {
+  const requested = location.hash.slice(1) || 'home';
+  const page = Object.prototype.hasOwnProperty.call(pageNames, requested) ? requested : 'home';
+  document.querySelector('.welcome').hidden = page !== 'home';
+  document.querySelector('.overview').hidden = page !== 'home';
+  ['planning', 'study-toolkit', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
+  const workspace = document.querySelector('.workspace-grid');
+  workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
+  document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
+  document.querySelector('#page-title').textContent = pageNames[page];
+  document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${page}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', showPage);
+showPage();
 renderTasks(); renderTimer();
 
 // Subjects and chapters are personal to this device, just like notes and tasks.
@@ -92,7 +108,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-14-preview-release';
+const APP_UPDATE_VERSION = '2026-12-14-separate-pages';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;

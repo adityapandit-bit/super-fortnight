@@ -51,10 +51,11 @@
       <a class="profile profile-link" href="#profile"><div class="avatar profile-initial">S</div><div><strong class="profile-name">Study buddy</strong><small>View your profile</small></div><span>✦</span></a>
     </aside>
     <main id="home">
-      <header class="topbar"><div><span class="breadcrumb">YOUR WORKSPACE</span><span class="slash"> / </span><strong id="page-title">Dashboard</strong></div><div class="top-right"><span id="today-date"></span><span class="sun">☀</span></div></header>
+      <header class="topbar"><div class="topbar-path"><button id="page-back" class="topbar-back" type="button" aria-label="Go back">←</button><span class="breadcrumb">YOUR WORKSPACE</span><span class="slash"> / </span><strong id="page-title">Dashboard</strong></div><div class="top-right"><a href="#search" class="top-search" aria-label="Go to search">⌕ <span>Search your study space</span></a><span id="today-date"></span><span class="sun">☀</span></div></header>
       <div class="content">
         <section class="welcome"><div><div class="eyebrow"><span class="dot"></span> YOUR SPACE TO GROW</div><h1>A good day to<br><em>learn something.</em></h1><p>Big goals start with small steps. Let’s make some progress today.</p><a class="primary-button" href="#tasks">Let’s get started <span>↗</span></a></div><div class="welcome-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-sparkle sparkle-one">✳</div><div class="art-sparkle sparkle-two">✦</div><div class="book book-back"></div><div class="book book-front"><span>✦</span><small>MAKE<br>IT HAPPEN.</small></div><div class="art-caption">A LITTLE BETTER<br>EVERY DAY ↗</div></div></section>
         <section class="overview"><div class="section-heading"><div><div class="eyebrow muted">THE BIG PICTURE</div><h2>Your day, at a glance <span>✳</span></h2></div><span class="section-note">A fresh start, every day.</span></div><div class="stats"><div class="stat-card"><div class="stat-icon purple">✎</div><div><span>TASKS TO DO</span><strong id="remaining-count">0</strong></div><small>One step at a time</small></div><div class="stat-card"><div class="stat-icon peach">✓</div><div><span>COMPLETED</span><strong id="completed-count">0</strong></div><small>Look at you go!</small></div><div class="stat-card"><div class="stat-icon green">◷</div><div><span>FOCUS SESSIONS</span><strong id="session-count">0</strong></div><small>Time well spent</small></div></div></section>
+        <section id="home-summary" class="home-summary" aria-label="Your study overview"><div class="section-heading"><div><div class="eyebrow muted">A LITTLE PLAN FOR TODAY</div><h2>Ready when you are <span>✳</span></h2></div></div><div class="home-summary-grid"><a class="home-summary-card" href="#tasks"><span class="stat-icon purple">☑</span><span><strong>Today’s tasks</strong><small id="home-tasks">Your to-do list</small></span><b>›</b></a><a class="home-summary-card" href="#exams"><span class="stat-icon peach">◷</span><span><strong>Upcoming exam</strong><small id="home-exam">Add an exam date</small></span><b>›</b></a><a class="home-summary-card" href="#habits"><span class="stat-icon green">✳</span><span><strong>Study streak</strong><small id="home-streak">Every little step counts</small></span><b>›</b></a></div></section>
         <section class="study-path" id="planning" aria-labelledby="planning-title">
           <div class="section-heading"><div><div class="eyebrow muted">A LITTLE PLAN FOR BIG DAYS</div><h2 id="planning-title">Your study journey <span>✳</span></h2><p class="study-intro">Keep important dates and small daily wins in sight.</p></div></div>
           <div class="journey-grid">
@@ -97,5 +98,8 @@
       </div>
     </main>
   </div>
+  <nav class="bottom-nav" aria-label="Main tabs">
+    <a href="#home"><span>▦</span>Home</a><a href="#notes"><span>▤</span>Notes</a><a href="#practice"><span>✎</span>Practice</a><a href="#focus"><span>◷</span>Focus</a><a href="#habits"><span>✳</span>Progress</a><a href="#profile"><span>♙</span>Profile</a>
+  </nav>
 </body>
 </html>

@@ -45,6 +45,7 @@ function showPage() {
   const page = Object.prototype.hasOwnProperty.call(pageNames, requested) ? requested : 'home';
   document.querySelector('.welcome').hidden = page !== 'home';
   document.querySelector('.overview').hidden = page !== 'home';
+  document.querySelector('#home-summary').hidden = page !== 'home';
   document.getElementById('planning').hidden = !journeyPages.includes(page);
   document.getElementById('study-toolkit').hidden = !toolkitPages.includes(page);
   [...journeyPages, ...toolkitPages, 'challenges', 'mindmap', 'vocabulary', 'profile', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
@@ -52,9 +53,11 @@ function showPage() {
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
   document.querySelector('#page-title').textContent = pageNames[page];
+  document.querySelectorAll('.bottom-nav a').forEach(link => { const active = link.getAttribute('href') === `#${page}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${page}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }
+$('#page-back').addEventListener('click', () => { if (location.hash && location.hash !== '#home') location.hash = '#home'; });
 window.addEventListener('hashchange', showPage);
 showPage();
 renderTasks(); renderTimer();
@@ -112,7 +115,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-challenges-page';
+const APP_UPDATE_VERSION = '2026-12-15-navigation-update';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -236,3 +239,15 @@ function renderChallenge() {
 }
 $('#challenge-form')?.addEventListener('submit', event => { event.preventDefault(); const name=$('#challenge-name').value.trim(); if (!name) return; if (challenge && !window.confirm('Replace your current challenge and its progress?')) return; challenge={name,target:Number($('#challenge-target').value),days:[]}; storage.set('sf-challenge',challenge); event.target.reset(); renderChallenge(); });
 renderChallenge();
+
+function renderHomeSummary() {
+  if (!$('#home-summary')) return;
+  const remainingTasks = tasks.filter(task => !task.done).length;
+  $('#home-tasks').textContent = `${remainingTasks} ${remainingTasks === 1 ? 'task' : 'tasks'} to do`;
+  if (exam && exam.name && /^\d{4}-\d{2}-\d{2}$/.test(exam.date)) { const [year,month,day]=exam.date.split('-').map(Number), now=new Date(); const days=Math.round((Date.UTC(year,month-1,day)-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/86400000); $('#home-exam').textContent=days > 0 ? `${exam.name} · ${days} days to go` : days === 0 ? `${exam.name} · today` : `${exam.name} · date passed`; } else $('#home-exam').textContent='Add an exam date';
+  const streak=$('#habit-streak').textContent; $('#home-streak').textContent=`${streak} ${streak === '1' ? 'day' : 'days'} · keep going`;
+}
+renderHomeSummary();
+document.addEventListener('submit', () => setTimeout(renderHomeSummary, 0));
+document.addEventListener('change', () => setTimeout(renderHomeSummary, 0));
+document.addEventListener('click', () => setTimeout(renderHomeSummary, 0));

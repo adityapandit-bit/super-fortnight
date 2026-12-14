@@ -37,7 +37,7 @@ function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 10
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 // Each workspace area has its own screen; hash links also support Android Back.
-const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', wellness: 'Wellness', sounds: 'Focus sounds', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', wellness: 'Wellness', sounds: 'Focus sounds', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'My profile', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
 const journeyPages = ['exams', 'habits', 'wellness', 'sounds'];
 const toolkitPages = ['flashcards', 'practice', 'search', 'clips'];
 function showPage() {
@@ -47,7 +47,7 @@ function showPage() {
   document.querySelector('.overview').hidden = page !== 'home';
   document.getElementById('planning').hidden = !journeyPages.includes(page);
   document.getElementById('study-toolkit').hidden = !toolkitPages.includes(page);
-  [...journeyPages, ...toolkitPages, 'mindmap', 'vocabulary', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
+  [...journeyPages, ...toolkitPages, 'mindmap', 'vocabulary', 'profile', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
   const workspace = document.querySelector('.workspace-grid');
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
@@ -112,7 +112,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-mindmap-vocabulary';
+const APP_UPDATE_VERSION = '2026-12-15-profile-page';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -207,3 +207,19 @@ let vocabulary = storage.get('sf-vocabulary', []); if (!Array.isArray(vocabulary
 function renderVocabulary() { const list = $('#vocab-list'); if (!list) return; list.replaceChildren(); if (!vocabulary.length) { const empty = document.createElement('p'); empty.className='journey-note'; empty.textContent='Your word list is empty. Add your first word above.'; list.append(empty); } vocabulary.forEach(item => { const row = document.createElement('div'); row.className='toolkit-item'; const title=document.createElement('strong'); title.textContent=item.word; const meaning=document.createElement('p'); meaning.textContent=item.meaning; const actions=document.createElement('div'); actions.className='vocab-actions'; const speak=document.createElement('button'); speak.type='button'; speak.textContent='🔊 Pronounce'; speak.addEventListener('click', () => { if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) { window.alert('Pronunciation is not supported on this device.'); return; } window.speechSynthesis.cancel(); const utterance=new SpeechSynthesisUtterance(item.word); utterance.lang=item.language; window.speechSynthesis.speak(utterance); }); const remove=document.createElement('button'); remove.type='button'; remove.textContent='Remove'; remove.addEventListener('click', () => { vocabulary=vocabulary.filter(word => word.id !== item.id); storage.set('sf-vocabulary',vocabulary); renderVocabulary(); }); actions.append(speak,remove); row.append(title,meaning,actions); list.append(row); }); }
 $('#vocab-form')?.addEventListener('submit', event => { event.preventDefault(); const word=$('#vocab-word').value.trim(), meaning=$('#vocab-meaning').value.trim(); if (!word || !meaning) return; vocabulary.push({id:`${Date.now()}-${Math.random()}`,word,meaning,language:$('#vocab-language').value}); storage.set('sf-vocabulary',vocabulary); event.target.reset(); renderVocabulary(); });
 renderMindmap(); renderVocabulary();
+
+let userProfile = storage.get('sf-profile', {name:'', grade:'', goal:''});
+if (!userProfile || typeof userProfile !== 'object') userProfile = {name:'', grade:'', goal:''};
+function renderProfile() {
+  const name = typeof userProfile.name === 'string' && userProfile.name.trim() ? userProfile.name.trim() : 'Study buddy';
+  document.querySelectorAll('.profile-name').forEach(el => { el.textContent = name; });
+  document.querySelectorAll('.profile-initial').forEach(el => { el.textContent = Array.from(name)[0].toLocaleUpperCase(); });
+  if (!$('#profile-form')) return;
+  $('#profile-name-input').value = userProfile.name || '';
+  $('#profile-class-input').value = userProfile.grade || '';
+  $('#profile-goal-input').value = userProfile.goal || '';
+  $('#profile-class-display').textContent = userProfile.grade || 'Make this space yours.';
+}
+$('#profile-form')?.addEventListener('submit', event => { event.preventDefault(); userProfile = {name:$('#profile-name-input').value.trim(),grade:$('#profile-class-input').value.trim(),goal:$('#profile-goal-input').value.trim()}; storage.set('sf-profile', userProfile); renderProfile(); $('#profile-saved').textContent = 'Profile saved on this device ✦'; });
+$('#profile-refresh')?.addEventListener('click', () => window.location.reload());
+renderProfile();

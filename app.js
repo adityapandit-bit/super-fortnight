@@ -124,7 +124,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-pin-refresh';
+const APP_UPDATE_VERSION = '2026-12-15-calendar-links';
 const updatePopup = $('#update-popup');
 if (updatePopup && !window.StudyUpdater && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -149,6 +149,14 @@ function renderExam() {
   const title = document.createElement('strong'); title.textContent = exam.name;
   const count = document.createElement('p'); count.textContent = days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} to go · ${exam.date}` : days === 0 ? 'Your exam is today. You’ve got this!' : `This exam date has passed · ${exam.date}`;
   card.append(title, count);
+  const calendarHint = document.createElement('p'); calendarHint.className = 'calendar-hint'; calendarHint.textContent = 'Add this exam to your calendar. You will review it before saving.';
+  const links = document.createElement('div'); links.className = 'calendar-links';
+  const start = new Date(Date.UTC(year, month - 1, day)); const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const compact = date => `${date.getUTCFullYear()}${String(date.getUTCMonth()+1).padStart(2,'0')}${String(date.getUTCDate()).padStart(2,'0')}`;
+  const google = new URL('https://calendar.google.com/calendar/render'); google.searchParams.set('action','TEMPLATE'); google.searchParams.set('text',exam.name); google.searchParams.set('dates',`${compact(start)}/${compact(next)}`);
+  const outlook = new URL('https://outlook.live.com/calendar/0/deeplink/compose'); outlook.searchParams.set('subject',exam.name); outlook.searchParams.set('startdt',`${exam.date}T00:00:00`); outlook.searchParams.set('enddt',`${next.toISOString().slice(0,10)}T00:00:00`); outlook.searchParams.set('allday','true');
+  [[google, 'Add to Google Calendar'], [outlook, 'Add to Outlook']].forEach(([url,label]) => { const link=document.createElement('a'); link.href=url.toString(); link.textContent=label; link.rel='noopener noreferrer'; links.append(link); });
+  card.append(calendarHint, links);
   if (days > 0) { const list = document.createElement('ul'); ['Start with your hardest topics', 'Review notes and practise questions', 'Rest and do a light final review'].forEach(text => { const item = document.createElement('li'); item.textContent = text; list.append(item); }); card.append(list); }
   const remove = document.createElement('button'); remove.className = 'exam-remove'; remove.type = 'button'; remove.textContent = 'Remove exam'; remove.addEventListener('click', () => { exam = null; storage.set('sf-exam', null); renderExam(); }); card.append(remove); box.append(card);
 }

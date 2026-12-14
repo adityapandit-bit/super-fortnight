@@ -38,3 +38,55 @@ $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if 
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('click', () => { document.querySelectorAll('.nav-link').forEach((item) => item.classList.remove('active')); link.classList.add('active'); }));
 renderTasks(); renderTimer();
+
+// Subjects and chapters are personal to this device, just like notes and tasks.
+const defaultSubjects = ['Mathematics', 'Science', 'Social Science'].map((name, index) => ({ id: `default-${index}`, name, chapters: [] }));
+let subjects = storage.get('sf-subjects', defaultSubjects);
+if (!Array.isArray(subjects)) subjects = defaultSubjects;
+function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
+function renderSubjects(openId) {
+  const list = $('#subject-list');
+  if (!list) return;
+  const previouslyOpen = openId || list.querySelector('details[open]')?.dataset.subject;
+  list.replaceChildren();
+  let chapterCount = 0, completedCount = 0;
+  subjects.forEach((subject, index) => {
+    if (!Array.isArray(subject.chapters)) subject.chapters = [];
+    const completed = subject.chapters.filter(chapter => chapter.done).length;
+    chapterCount += subject.chapters.length; completedCount += completed;
+    const card = document.createElement('details'); card.className = 'subject-card'; card.dataset.subject = subject.id; card.open = subject.id === previouslyOpen;
+    const summary = document.createElement('summary');
+    const icon = document.createElement('span'); icon.className = 'subject-icon'; icon.textContent = ['∑', '✳', '◉'][index % 3]; icon.setAttribute('aria-hidden', 'true');
+    const info = document.createElement('span'); info.className = 'subject-label';
+    const name = document.createElement('strong'); name.textContent = subject.name;
+    const count = document.createElement('small'); count.textContent = subject.chapters.length ? `${completed} of ${subject.chapters.length} chapters complete` : 'No chapters yet — tap to add one';
+    const chevron = document.createElement('span'); chevron.className = 'subject-chevron'; chevron.textContent = '›'; chevron.setAttribute('aria-hidden', 'true');
+    info.append(name, count); summary.append(icon, info, chevron);
+    const body = document.createElement('div'); body.className = 'subject-body';
+    const chapters = document.createElement('div'); chapters.className = 'chapter-list';
+    if (!subject.chapters.length) { const empty = document.createElement('p'); empty.className = 'chapter-empty'; empty.textContent = 'Your study path starts here. Add your first chapter below.'; chapters.append(empty); }
+    subject.chapters.forEach(chapter => {
+      const row = document.createElement('div'); row.className = `task-item${chapter.done ? ' done' : ''}`;
+      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = chapter.done; checkbox.setAttribute('aria-label', `Mark ${chapter.name} complete`);
+      checkbox.addEventListener('change', () => { chapter.done = checkbox.checked; storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
+      const label = document.createElement('label'); label.textContent = chapter.name;
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'delete-task'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${chapter.name}`);
+      remove.addEventListener('click', () => { subject.chapters = subject.chapters.filter(item => item.id !== chapter.id); storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
+      row.append(checkbox, label, remove); chapters.append(row);
+    });
+    const form = document.createElement('form'); form.className = 'task-form chapter-form';
+    const input = document.createElement('input'); input.placeholder = 'Add a chapter...'; input.maxLength = 120; input.required = true; input.setAttribute('aria-label', `New chapter for ${subject.name}`);
+    const add = document.createElement('button'); add.type = 'submit'; add.textContent = '＋'; add.setAttribute('aria-label', 'Add chapter');
+    form.append(input, add); form.addEventListener('submit', event => { event.preventDefault(); const value = input.value.trim(); if (!value) return; subject.chapters.push({ id: `${Date.now()}-${Math.random()}`, name: value, done: false }); storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
+    body.append(chapters, form);
+    if (!subject.id.startsWith('default-')) { const removeSubject = document.createElement('button'); removeSubject.type = 'button'; removeSubject.className = 'remove-subject'; removeSubject.textContent = 'Remove subject'; removeSubject.addEventListener('click', () => { if (!window.confirm(`Remove ${subject.name} and its chapters?`)) return; subjects = subjects.filter(item => item.id !== subject.id); saveSubjects(); }); body.append(removeSubject); }
+    card.append(summary, body); list.append(card);
+  });
+  $('#chapter-summary').textContent = `${completedCount} ${completedCount === 1 ? 'CHAPTER' : 'CHAPTERS'} COMPLETE`;
+  $('#progress-text').textContent = `${completedCount} of ${chapterCount} complete`;
+  const percent = chapterCount ? Math.round(completedCount / chapterCount * 100) : 0;
+  $('#progress-fill').style.width = `${percent}%`;
+  $('.progress-track').setAttribute('aria-valuenow', String(percent));
+}
+$('#subject-form')?.addEventListener('submit', event => { event.preventDefault(); const input = $('#subject-input'); const name = input.value.trim(); if (!name) return; const id = `${Date.now()}-${Math.random()}`; subjects.push({ id, name, chapters: [] }); input.value = ''; storage.set('sf-subjects', subjects); renderSubjects(id); });
+renderSubjects();

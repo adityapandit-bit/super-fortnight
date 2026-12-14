@@ -16,9 +16,11 @@
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#home"><img class="brand-logo" src="assets/logo.png" alt="" /><span>super<br><b>fortnight.</b></span></a>
+      <div class="brand-credit">POWERED BY ADITYA PANDIT</div>
       <div class="sidebar-label">YOUR WORKSPACE</div>
       <nav aria-label="Main navigation">
         <a class="nav-link active" href="#home"><span>▦</span> Dashboard</a>
+        <a class="nav-link" href="#subjects"><span>▤</span> My subjects</a>
         <a class="nav-link" href="#tasks"><span>☑</span> My tasks</a>
         <a class="nav-link" href="#focus"><span>◷</span> Focus timer</a>
         <a class="nav-link" href="#notes"><span>▤</span> Quick notes</a>
@@ -31,10 +33,16 @@
       <div class="content">
         <section class="welcome"><div><div class="eyebrow"><span class="dot"></span> YOUR SPACE TO GROW</div><h1>A good day to<br><em>learn something.</em></h1><p>Big goals start with small steps. Let’s make some progress today.</p><a class="primary-button" href="#tasks">Let’s get started <span>↗</span></a></div><div class="welcome-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-sparkle sparkle-one">✳</div><div class="art-sparkle sparkle-two">✦</div><div class="book book-back"></div><div class="book book-front"><span>✦</span><small>MAKE<br>IT HAPPEN.</small></div><div class="art-caption">A LITTLE BETTER<br>EVERY DAY ↗</div></div></section>
         <section class="overview"><div class="section-heading"><div><div class="eyebrow muted">THE BIG PICTURE</div><h2>Your day, at a glance <span>✳</span></h2></div><span class="section-note">A fresh start, every day.</span></div><div class="stats"><div class="stat-card"><div class="stat-icon purple">✎</div><div><span>TASKS TO DO</span><strong id="remaining-count">0</strong></div><small>One step at a time</small></div><div class="stat-card"><div class="stat-icon peach">✓</div><div><span>COMPLETED</span><strong id="completed-count">0</strong></div><small>Look at you go!</small></div><div class="stat-card"><div class="stat-icon green">◷</div><div><span>FOCUS SESSIONS</span><strong id="session-count">0</strong></div><small>Time well spent</small></div></div></section>
+        <section class="study-path" id="subjects" aria-labelledby="subjects-title">
+          <div class="section-heading"><div><div class="eyebrow muted">YOUR STUDY PATH</div><h2 id="subjects-title">Your subjects <span>✳</span></h2><p class="study-intro">Pick a subject, add your chapters, and track your progress.</p></div><span class="panel-tag" id="chapter-summary">0 CHAPTERS COMPLETE</span></div>
+          <div class="study-progress"><div class="progress-label"><strong>Your chapter progress</strong><span id="progress-text">0 of 0 complete</span></div><div class="progress-track" role="progressbar" aria-label="Chapter progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div></div>
+          <div id="subject-list" class="subject-list"></div>
+          <form id="subject-form" class="task-form subject-form"><input id="subject-input" aria-label="New subject name" placeholder="Add your own subject..." maxlength="80" required><button type="submit" aria-label="Add subject">＋</button></form>
+        </section>
         <div class="workspace-grid"><section class="panel tasks-panel" id="tasks"><div class="panel-heading"><div><div class="eyebrow muted">LET’S GET THINGS DONE</div><h2>Today’s to-do <span>✦</span></h2><p>A little plan goes a long way.</p></div><span class="panel-tag" id="task-tag">0 TASKS</span></div><form id="task-form" class="task-form"><input id="task-input" aria-label="New task" placeholder="Add something to your list..." maxlength="120" required><button type="submit" aria-label="Add task">＋</button></form><div id="task-list" class="task-list"></div><div id="empty-tasks" class="empty-state"><span>✧</span><strong>All clear over here</strong><p>Add a task and take the first step.</p></div><div class="panel-footer"><span>SMALL STEPS, BIG THINGS</span><span>✳</span></div></section>
         <div class="right-column"><section class="panel focus-panel" id="focus"><div class="panel-heading"><div><div class="eyebrow muted">FIND YOUR FLOW</div><h2>Focus time <span>✳</span></h2><p>Put distractions aside. You’ve got this.</p></div><span class="focus-icon">◷</span></div><div class="timer"><div class="timer-ring"><div><strong id="timer-display">25:00</strong><span id="timer-status">READY WHEN YOU ARE</span></div></div><div class="timer-actions"><button class="dark-button" id="timer-toggle">Start focusing <span>↗</span></button><button class="reset-button" id="timer-reset" aria-label="Reset timer" title="Reset timer">↺</button></div></div></section>
         <section class="panel notes-panel" id="notes"><div class="notes-heading"><div><div class="eyebrow muted">A LITTLE SPACE FOR IDEAS</div><h2>Quick notes <span>✳</span></h2></div><span>✎</span></div><textarea id="notes-input" aria-label="Quick notes" placeholder="Thoughts, reminders, lightbulb moments... jot them down here."></textarea><div class="notes-footer">SAVED AUTOMATICALLY <span>✦</span></div></section></div></div>
-        <footer>MADE FOR YOUR NEXT BRIGHT IDEA <span>✳</span> <strong>Keep going. You’re doing great.</strong></footer>
+        <footer>POWERED BY ADITYA PANDIT <span>✳</span> <strong>Keep going. You’re doing great.</strong></footer>
       </div>
     </main>
   </div>

@@ -92,7 +92,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-14-study-toolkit';
+const APP_UPDATE_VERSION = '2026-12-14-practice-formats';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -149,16 +149,29 @@ function renderCards() {
   if (!flashcards.length) { const p = document.createElement('p'); p.className = 'journey-note'; p.textContent = 'No cards yet. Add your first one above.'; list.append(p); }
   flashcards.forEach(card => { const details = document.createElement('details'); details.className = 'toolkit-item'; const summary = document.createElement('summary'); summary.textContent = card.question; const answer = document.createElement('p'); answer.textContent = card.answer; const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove card'; remove.addEventListener('click', () => { flashcards = flashcards.filter(item => item.id !== card.id); storage.set('sf-flashcards', flashcards); renderCards(); renderPractice(); }); details.append(summary, answer, remove); list.append(details); });
 }
-$('#card-form')?.addEventListener('submit', event => { event.preventDefault(); const question = $('#card-question').value.trim(), answer = $('#card-answer').value.trim(); if (!question || !answer) return; flashcards.push({id: `${Date.now()}-${Math.random()}`, question, answer}); storage.set('sf-flashcards', flashcards); event.target.reset(); renderCards(); renderPractice(); });
+$('#card-form')?.addEventListener('submit', event => { event.preventDefault(); const question = $('#card-question').value.trim(), answer = $('#card-answer').value.trim(); if (!question || !answer) return; flashcards.push({id: `${Date.now()}-${Math.random()}`, question, answer, explanation: $('#card-explanation').value.trim()}); storage.set('sf-flashcards', flashcards); event.target.reset(); renderCards(); renderPractice(); });
+let practiceMode = 'short';
 function renderPractice() {
   const area = $('#practice-area'); if (!area) return; area.replaceChildren();
   if (!flashcards.length) { const p = document.createElement('p'); p.className = 'journey-note'; p.textContent = 'Add a flashcard to start practising.'; area.append(p); return; }
   practiceIndex %= flashcards.length; const card = flashcards[practiceIndex];
-  const q = document.createElement('p'); q.className = 'practice-question'; q.textContent = card.question;
-  const form = document.createElement('form'); const input = document.createElement('input'); input.className = 'practice-answer'; input.placeholder = 'Type your answer...'; input.setAttribute('aria-label', 'Your answer'); input.required = true;
+  const modeLabel = document.createElement('label'); modeLabel.className = 'practice-mode'; modeLabel.textContent = 'Practice format ';
+  const mode = document.createElement('select'); mode.setAttribute('aria-label', 'Practice format');
+  [['short','Short answer'],['blank','Fill in the blank'],['choice','Multiple choice'],['match','Matching']].forEach(([value, label]) => { const option = document.createElement('option'); option.value = value; option.textContent = label; option.selected = value === practiceMode; mode.append(option); });
+  mode.addEventListener('change', () => { practiceMode = mode.value; renderPractice(); }); modeLabel.append(mode); area.append(modeLabel);
+  const q = document.createElement('p'); q.className = 'practice-question'; q.textContent = practiceMode === 'blank' ? `${card.question} — ______` : card.question;
+  const form = document.createElement('form'); const answers = [...new Set(flashcards.map(item => item.answer))];
+  let input;
+  if (practiceMode === 'choice' || practiceMode === 'match') {
+    if (answers.length < 2) { const p = document.createElement('p'); p.className = 'journey-note'; p.textContent = 'Add at least two flashcards with different answers to use this format.'; area.append(q, p); return; }
+    input = document.createElement('select'); input.className = 'practice-answer'; input.required = true; input.setAttribute('aria-label', 'Choose your answer');
+    const prompt = document.createElement('option'); prompt.value = ''; prompt.textContent = practiceMode === 'match' ? 'Match this term to an answer...' : 'Choose an answer...'; input.append(prompt);
+    const choices = [card.answer, ...answers.filter(answer => answer !== card.answer).sort(() => Math.random() - .5).slice(0, 3)].sort(() => Math.random() - .5);
+    choices.forEach(answer => { const option = document.createElement('option'); option.value = answer; option.textContent = answer; input.append(option); });
+  } else { input = document.createElement('input'); input.className = 'practice-answer'; input.placeholder = 'Type your answer...'; input.setAttribute('aria-label', 'Your answer'); input.required = true; }
   const actions = document.createElement('div'); actions.className = 'practice-actions'; const check = document.createElement('button'); check.type = 'submit'; check.className = 'dark-button'; check.textContent = 'Check answer ↗'; const next = document.createElement('button'); next.type = 'button'; next.className = 'dark-button'; next.textContent = 'Next card ↗'; actions.append(check, next);
   const feedback = document.createElement('p'); feedback.className = 'practice-feedback'; feedback.setAttribute('aria-live', 'polite');
-  form.append(input, actions, feedback); form.addEventListener('submit', event => { event.preventDefault(); const normalize = value => value.trim().toLocaleLowerCase().replace(/\s+/g, ' '); feedback.textContent = normalize(input.value) === normalize(card.answer) ? 'Exactly right! ✦' : `Compare with your answer: ${card.answer}`; }); next.addEventListener('click', () => { practiceIndex = (practiceIndex + 1) % flashcards.length; renderPractice(); }); area.append(q, form);
+  form.append(input, actions, feedback); form.addEventListener('submit', event => { event.preventDefault(); const normalize = value => value.trim().toLocaleLowerCase().replace(/\s+/g, ' '); feedback.textContent = (normalize(input.value) === normalize(card.answer) ? 'Exactly right! ✦' : `Compare with your answer: ${card.answer}`) + (card.explanation ? `\nExplanation: ${card.explanation}` : ''); feedback.style.whiteSpace = 'pre-wrap'; }); next.addEventListener('click', () => { practiceIndex = (practiceIndex + 1) % flashcards.length; renderPractice(); }); area.append(q, form);
 }
 function renderClips() { const list = $('#clip-list'); if (!list) return; list.replaceChildren(); clips.forEach(clip => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = clip.title; const content = document.createElement('p'); content.textContent = clip.content; const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove clip'; remove.addEventListener('click', () => { clips = clips.filter(c => c.id !== clip.id); storage.set('sf-clips', clips); renderClips(); }); item.append(title, content, remove); list.append(item); }); }
 $('#clip-form')?.addEventListener('submit', event => { event.preventDefault(); const title = $('#clip-title').value.trim(), content = $('#clip-content').value.trim(); if (!title || !content) return; clips.push({id: `${Date.now()}-${Math.random()}`, title, content}); storage.set('sf-clips', clips); event.target.reset(); renderClips(); });

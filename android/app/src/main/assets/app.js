@@ -92,7 +92,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-14-subjects';
+const APP_UPDATE_VERSION = '2026-12-14-study-journey';
 const updatePopup = $('#update-popup');
 if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -104,3 +104,39 @@ if (updatePopup && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   });
   $('#update-later').addEventListener('click', () => { updatePopup.hidden = true; });
 }
+
+// Planning and motivation features use only local device storage.
+const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+let exam = storage.get('sf-exam', null);
+function renderExam() {
+  const box = $('#exam-display'); if (!box) return; box.replaceChildren();
+  if (!exam || !exam.name || !/^\d{4}-\d{2}-\d{2}$/.test(exam.date)) return;
+  const today = new Date(); const nowDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const [year, month, day] = exam.date.split('-').map(Number); const days = Math.round((Date.UTC(year, month - 1, day) - nowDay) / 86400000);
+  const card = document.createElement('div'); card.className = 'exam-result';
+  const title = document.createElement('strong'); title.textContent = exam.name;
+  const count = document.createElement('p'); count.textContent = days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} to go · ${exam.date}` : days === 0 ? 'Your exam is today. You’ve got this!' : `This exam date has passed · ${exam.date}`;
+  card.append(title, count);
+  if (days > 0) { const list = document.createElement('ul'); ['Start with your hardest topics', 'Review notes and practise questions', 'Rest and do a light final review'].forEach(text => { const item = document.createElement('li'); item.textContent = text; list.append(item); }); card.append(list); }
+  const remove = document.createElement('button'); remove.className = 'exam-remove'; remove.type = 'button'; remove.textContent = 'Remove exam'; remove.addEventListener('click', () => { exam = null; storage.set('sf-exam', null); renderExam(); }); card.append(remove); box.append(card);
+}
+$('#exam-form')?.addEventListener('submit', event => { event.preventDefault(); const name = $('#exam-name').value.trim(), date = $('#exam-date').value; if (!name || !date) return; exam = {name, date}; storage.set('sf-exam', exam); renderExam(); });
+renderExam();
+let habitDays = storage.get('sf-habit-days', []); if (!Array.isArray(habitDays)) habitDays = [];
+function renderHabit() {
+  const button = $('#habit-button'); if (!button) return;
+  const today = localDay(new Date()); const days = [...new Set(habitDays)].sort();
+  let streak = 0; let cursor = new Date(); if (!days.includes(today)) cursor.setDate(cursor.getDate() - 1);
+  while (days.includes(localDay(cursor))) { streak++; cursor.setDate(cursor.getDate() - 1); }
+  $('#habit-total').textContent = days.length; $('#habit-streak').textContent = streak;
+  $('#habit-badge').textContent = days.length >= 7 ? '✳' : days.length >= 1 ? '✦' : '✧';
+  $('#badge-label').textContent = days.length >= 7 ? '7-DAY MILESTONE' : days.length >= 1 ? 'FIRST STEP' : 'START HERE';
+  button.disabled = days.includes(today); button.textContent = button.disabled ? 'Today is complete ✓' : 'Mark today studied ↗';
+  $('#habit-message').textContent = button.disabled ? 'Nice work showing up today!' : 'A fresh start is always waiting for you.';
+}
+$('#habit-button')?.addEventListener('click', () => { const today = localDay(new Date()); if (!habitDays.includes(today)) habitDays.push(today); storage.set('sf-habit-days', habitDays); renderHabit(); }); renderHabit();
+let wellnessTimer = null;
+$('#wellness-button')?.addEventListener('click', () => { const button = $('#wellness-button'); if (wellnessTimer) { clearTimeout(wellnessTimer); wellnessTimer = null; button.textContent = 'Start reminder ↗'; $('#wellness-message').textContent = 'Reminder cancelled.'; return; } const minutes = Number($('#wellness-minutes').value); $('#wellness-message').textContent = `Reminder set for ${minutes} minutes. Keep the app open.`; button.textContent = 'Cancel reminder'; wellnessTimer = setTimeout(() => { wellnessTimer = null; button.textContent = 'Start reminder ↗'; $('#wellness-message').textContent = 'Time for a break! Stretch, rest your eyes and drink some water.'; window.alert('Time for a break! Stretch, rest your eyes and drink some water.'); }, minutes * 60000); });
+let audioContext, noiseSource, noiseGain;
+$('#sound-button')?.addEventListener('click', async () => { const button = $('#sound-button'); try { if (noiseSource) { noiseSource.stop(); noiseSource.disconnect(); noiseSource = null; button.textContent = 'Play white noise ↗'; button.setAttribute('aria-pressed', 'false'); return; } const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) throw new Error('not supported'); audioContext = audioContext || new AudioCtx(); await audioContext.resume(); const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate); const data = buffer.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1; noiseSource = audioContext.createBufferSource(); noiseGain = audioContext.createGain(); noiseGain.gain.value = Number($('#sound-volume').value); noiseSource.buffer = buffer; noiseSource.loop = true; noiseSource.connect(noiseGain).connect(audioContext.destination); noiseSource.start(); button.textContent = 'Stop white noise ■'; button.setAttribute('aria-pressed', 'true'); $('#sound-message').textContent = ''; } catch { $('#sound-message').textContent = 'Sorry, this device cannot play the focus sound.'; } });
+$('#sound-volume')?.addEventListener('input', event => { if (noiseGain) noiseGain.gain.value = Number(event.target.value); });

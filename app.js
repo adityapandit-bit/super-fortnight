@@ -45,9 +45,9 @@ function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 10
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 // Each workspace area has its own screen; hash links also support Android Back.
-const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'My profile', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', 'study-ai': 'Study AI', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'My profile', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
 const journeyPages = ['exams', 'habits', 'wellness', 'sounds'];
-const toolkitPages = ['flashcards', 'practice', 'search', 'clips'];
+const toolkitPages = ['study-ai', 'flashcards', 'practice', 'search', 'clips'];
 function showPage() {
   const requested = location.hash.slice(1) || 'home';
   const page = Object.prototype.hasOwnProperty.call(pageNames, requested) ? requested : 'home';
@@ -387,4 +387,24 @@ $('#account-connect')?.addEventListener('click', () => {
   } else {
     $('#account-status').textContent = 'Google sign-in needs a newer Android app build. Your current app and data have not changed.';
   }
+});
+
+$('#account-signout')?.addEventListener('click', () => {
+  if (window.StudyUpdater && typeof window.StudyUpdater.signOutStudyAi === 'function') {
+    window.StudyUpdater.signOutStudyAi(); $('#account-status').textContent = 'Signed out on this device.';
+  } else $('#account-status').textContent = 'Google sign-in requires a newer Android app build.';
+});
+$('#ai-form')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const text = $('#ai-input').value.trim();
+  if (!text || !$('#ai-consent').checked) return;
+  if (new TextEncoder().encode(text).length > 20000) { $('#ai-status').textContent = 'Text is too large. Please shorten it.'; return; }
+  if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { $('#ai-status').textContent = 'AI needs a newer Android app build and completed setup.'; return; }
+  $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
+  window.StudyUpdater.requestStudyAi($('#ai-action').value, text);
+});
+window.addEventListener('study-ai-result', event => {
+  $('#ai-submit').disabled = false;
+  if (event.detail && event.detail.ok && typeof event.detail.text === 'string') { $('#ai-output').value = event.detail.text; $('#ai-status').textContent = 'Done. Review the result for mistakes.'; }
+  else $('#ai-status').textContent = event.detail?.text || 'AI request failed.';
 });

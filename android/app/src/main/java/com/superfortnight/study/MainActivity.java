@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
     private AtomicFile updateFile;
     private volatile Map<String, byte[]> activeFiles;
     private final AtomicBoolean checking = new AtomicBoolean(false);
+    private volatile String accessToken;
+    private final AtomicBoolean aiBusy = new AtomicBoolean(false);
     private boolean initialResume = true;
     private boolean updateDialogVisible = false;
 
@@ -75,6 +77,8 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new Object() {
             @JavascriptInterface public void checkForUpdates() { checkUpdates(true); }
             @JavascriptInterface public void signInToSupabase() { runOnUiThread(() -> MainActivity.this.signInToSupabase()); }
+            @JavascriptInterface public void signOutStudyAi() { accessToken = null; notifySignIn("Signed out on this device."); }
+            @JavascriptInterface public void requestStudyAi(String action, String text) { MainActivity.this.requestStudyAi(action, text); }
         }, "StudyUpdater");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -101,7 +105,7 @@ public class MainActivity extends Activity {
     }
 
     // Identity is exchanged directly with Supabase, never returned to page JavaScript.
-    // This first step creates the Auth user only; no persistent AI session is set up yet.
+    // Session stays in memory only; restarting the app requires a fresh sign-in.
     private void signInToSupabase() {
         try {
             byte[] random = new byte[32]; new SecureRandom().nextBytes(random);
@@ -143,11 +147,56 @@ public class MainActivity extends Activity {
             JSONObject session;
             try (InputStream in = connection.getInputStream()) { session = new JSONObject(new String(readBytes(in), StandardCharsets.UTF_8)); }
             if (session.optJSONObject("user") == null || session.optJSONObject("user").optString("id").isEmpty()) throw new Exception("Missing user");
-            // Do not persist a session before the owner-only AI flow is ready.
-            notifySignIn("Google account connected. AI setup still needs to be completed.");
+            String nextToken = session.optString("access_token");
+            if (nextToken.isEmpty()) throw new Exception("Missing session");
+            accessToken = nextToken;
+            notifySignIn("Google account connected for this app session.");
         } catch (Exception ignored) { notifySignIn("Could not connect your Google account. Please try again later."); }
         finally { if (connection != null) connection.disconnect(); }
     }
+    // Called only after the user explicitly submits text and accepts the privacy notice.
+    private void requestStudyAi(String action, String text) {
+        final String token = accessToken;
+        if (token == null) { aiResult(false, "Please connect your Google account in your profile first."); return; }
+        if (!("summary".equals(action) || "quiz".equals(action) || "flashcards".equals(action)) || text == null || text.trim().isEmpty() || text.length() > 12000 || text.getBytes(StandardCharsets.UTF_8).length > 20000) {
+            aiResult(false, "Please enter study text within the size limit."); return;
+        }
+        if (!aiBusy.compareAndSet(false, true)) { aiResult(false, "An AI request is already running."); return; }
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(SUPABASE_URL + "/functions/v1/study-ai").openConnection();
+                connection.setInstanceFollowRedirects(false); connection.setConnectTimeout(15000); connection.setReadTimeout(45000);
+                connection.setRequestMethod("POST"); connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY);
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+                byte[] payload = new JSONObject().put("action", action).put("text", text).toString().getBytes(StandardCharsets.UTF_8);
+                try (java.io.OutputStream out = connection.getOutputStream()) { out.write(payload); }
+                int code = connection.getResponseCode();
+                if (code != 200) {
+                    if (code == 401) { if (token.equals(accessToken)) accessToken = null; aiResult(false, "Your sign-in expired. Connect your Google account again."); }
+                    else if (code == 403) aiResult(false, "This account is not authorized for private AI.");
+                    else if (code == 429) aiResult(false, "Daily AI limit reached. Try again tomorrow.");
+                    else aiResult(false, "AI is unavailable or not configured yet. Please try again later.");
+                    return;
+                }
+                JSONObject body;
+                try (InputStream in = connection.getInputStream()) { body = new JSONObject(new String(readBytes(in), StandardCharsets.UTF_8)); }
+                String result = body.optString("result", "");
+                if (result.isEmpty()) throw new Exception("Empty result");
+                aiResult(true, result);
+            } catch (Exception ignored) { aiResult(false, "Could not reach the AI service. Please try again later."); }
+            finally { if (connection != null) connection.disconnect(); aiBusy.set(false); }
+        }).start();
+    }
+    private void aiResult(boolean success, String text) {
+        try {
+            JSONObject detail = new JSONObject().put("ok", success).put("text", text);
+            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('study-ai-result',{detail:" + detail.toString() + "}))", null); });
+        } catch (Exception ignored) { }
+    }
+
     private void notifySignIn(String message) { runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }); }
 
     @Override protected void onResume() {

@@ -378,3 +378,13 @@ $('#backup-restore')?.addEventListener('click', () => {
   try { backupKeys.forEach(key => old.set(key,localStorage.getItem(key))); backupKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(backup.data,key)) localStorage.setItem(key,JSON.stringify(backup.data[key])); else localStorage.removeItem(key); }); window.location.reload(); }
   catch { old.forEach((value,key) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value); } catch {} }); $('#backup-status').textContent = 'Restore failed. The app tried to keep your previous data.'; }
 });
+
+// Native sign-in is available only in a compatible Android build.
+$('#account-connect')?.addEventListener('click', () => {
+  if (window.StudyUpdater && typeof window.StudyUpdater.signInToSupabase === 'function') {
+    $('#account-status').textContent = 'Choose your Google account to continue.';
+    window.StudyUpdater.signInToSupabase();
+  } else {
+    $('#account-status').textContent = 'Google sign-in needs a newer Android app build. Your current app and data have not changed.';
+  }
+});

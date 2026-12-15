@@ -3,6 +3,21 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.superfortnight.study'
     compileSdk 35
+    signingConfigs {
+        release {
+            if (System.getenv('ANDROID_SIGNING_KEYSTORE')) {
+                storeFile file(System.getenv('ANDROID_SIGNING_KEYSTORE'))
+                storePassword System.getenv('ANDROID_SIGNING_PASSWORD')
+                keyAlias 'superfortnight'
+                keyPassword System.getenv('ANDROID_SIGNING_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv('ANDROID_SIGNING_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
     defaultConfig {
         applicationId 'com.superfortnight.study'
         minSdk 23

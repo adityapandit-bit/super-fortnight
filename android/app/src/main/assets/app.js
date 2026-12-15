@@ -698,6 +698,7 @@ function clearPdfPreview() {
   if (pdfUi.renderTask) { pdfUi.renderTask.cancel(); pdfUi.renderTask = null; }
   if (pdfUi.doc) { pdfUi.doc.destroy().catch(() => {}); pdfUi.doc = null; }
   pdfUi.bytes = null; pdfUi.savedId = null; pdfUi.subjectId = null; pdfUi.name = '';
+  $('#pdf-search-results').replaceChildren(); $('#pdf-search-status').textContent = '';
   $('#pdf-viewer').hidden = true; $('#pdf-save').disabled = true; $('#pdf-delete').disabled = true; $('#pdf-save-note').disabled = true; $('#pdf-text').value = ''; pdfUi.extractedPages = [];
 }
 async function loadSubjectPdf(bytes, name, savedId) {
@@ -807,6 +808,36 @@ async function recognizePdfPage(page,worker) {
   try { await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise; return (await worker.recognize(canvas)).data; }
   finally { canvas.width = 0; canvas.height = 0; }
 }
+$('#pdf-search-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const query = $('#pdf-search-query').value.trim().toLocaleLowerCase(), doc = pdfUi.doc, token = pdfUi.loadToken;
+  if (!query || !doc || pdfUi.extracting) return;
+  const results = $('#pdf-search-results'), status = $('#pdf-search-status'); results.replaceChildren();
+  const useOcr = $('#pdf-search-ocr').checked, limit = useOcr ? Math.min(doc.numPages,10) : doc.numPages;
+  let worker, matches = 0, unsearchable = 0; pdfUi.extracting = true; pdfUi.cancelled = false;
+  $('#pdf-cancel').disabled = false; $('#pdf-extract').disabled = true;
+  try {
+    for (let pageNumber = 1; pageNumber <= limit; pageNumber++) {
+      if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
+      status.textContent = `Searching page ${pageNumber} of ${limit}…`;
+      const page = await doc.getPage(pageNumber), content = await page.getTextContent();
+      let text = content.items.map(item => typeof item.str === 'string' ? item.str + ' ' : '').join('').trim();
+      if (text.length < 30 && useOcr) { if (!worker) worker = await createLocalOcr(); if (pdfUi.cancelled || token !== pdfUi.loadToken) break; text = (await recognizePdfPage(page,worker)).text || ''; }
+      else if (text.length < 30) unsearchable++;
+      if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
+      const index = text.toLocaleLowerCase().indexOf(query);
+      if (index >= 0) {
+        matches++; const row = document.createElement('div'); row.className = 'toolkit-item';
+        const snippet = document.createElement('p'); snippet.textContent = `Page ${pageNumber}: …${text.slice(Math.max(0,index-60), index+query.length+100)}…`;
+        const open = document.createElement('button'); open.type = 'button'; open.textContent = `Open page ${pageNumber}`;
+        open.addEventListener('click', () => { if (pdfUi.doc === doc && token === pdfUi.loadToken) { pdfUi.page = pageNumber; renderPdfPage(); } });
+        row.append(snippet,open); results.append(row);
+      }
+    }
+    if (token === pdfUi.loadToken) status.textContent = pdfUi.cancelled ? 'Search cancelled; partial results shown.' : `${matches} page(s) matched.${unsearchable ? ` ${unsearchable} page(s) had little selectable text; enable OCR to search scans.` : ''}${useOcr && doc.numPages > limit ? ' OCR search is limited to the first 10 pages.' : ''}`;
+  } catch { if (token === pdfUi.loadToken) status.textContent = 'PDF search failed. Try again.'; }
+  finally { if (worker) await worker.terminate().catch(() => {}); pdfUi.extracting = false; $('#pdf-cancel').disabled = true; $('#pdf-extract').disabled = false; }
+});
 $('#pdf-extract')?.addEventListener('click', async () => {
   if (!pdfUi.doc || pdfUi.extracting) return;
   let pages; try { pages = parsePdfPages($('#pdf-range').value,pdfUi.doc.numPages); } catch (error) { pdfStatus(error.message); return; }

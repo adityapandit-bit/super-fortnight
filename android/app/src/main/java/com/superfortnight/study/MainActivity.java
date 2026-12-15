@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
         webView.addJavascriptInterface(new Object() {
             @JavascriptInterface public void checkForUpdates() { checkUpdates(true); }
-            @JavascriptInterface public void prepareGoogleSignIn() { runOnUiThread(() -> prepareGoogleSignIn()); }
+            @JavascriptInterface public void prepareGoogleSignIn() { runOnUiThread(() -> MainActivity.this.prepareGoogleSignIn()); }
         }, "StudyUpdater");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

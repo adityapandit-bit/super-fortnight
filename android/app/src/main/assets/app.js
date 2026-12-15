@@ -394,17 +394,89 @@ $('#account-signout')?.addEventListener('click', () => {
     window.StudyUpdater.signOutStudyAi(); $('#account-status').textContent = 'Signed out on this device.';
   } else $('#account-status').textContent = 'Google sign-in requires a newer Android app build.';
 });
+let activeAiAction = '';
 $('#ai-form')?.addEventListener('submit', event => {
   event.preventDefault();
   const text = $('#ai-input').value.trim();
   if (!text || !$('#ai-consent').checked) return;
   if (new TextEncoder().encode(text).length > 20000) { $('#ai-status').textContent = 'Text is too large. Please shorten it.'; return; }
   if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { $('#ai-status').textContent = 'AI needs a newer Android app build and completed setup.'; return; }
-  $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
-  window.StudyUpdater.requestStudyAi($('#ai-action').value, text);
+  activeAiAction = $('#ai-action').value;
+  $('#ai-quiz').replaceChildren(); $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
+  window.StudyUpdater.requestStudyAi(activeAiAction, text);
 });
+// Model output is untrusted. Only use textContent and form controls, never HTML.
+function parseAiList(text) {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
+}
+function readableAiValue(value) {
+  if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+  return '';
+}
+function optionText(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const label = readableAiValue(value.label || value.key || value.id);
+    const text = readableAiValue(value.text || value.value || value.option);
+    return text ? (label ? `${label}. ${text}` : text) : '';
+  }
+  return readableAiValue(value);
+}
+function normalizeQuizOption(value) { return value.trim().replace(/^[A-Za-z][.)\]:-]\s*/, '').toLocaleLowerCase().replace(/\s+/g, ' '); }
+function aiQuizItems(text) {
+  const list = parseAiList(text);
+  if (!list || !list.length || list.length > 30) return null;
+  const items = list.map(item => ({
+    question: readableAiValue(item?.question),
+    options: Array.isArray(item?.options) ? item.options.map(optionText) : [],
+    answer: readableAiValue(item?.answer), explanation: readableAiValue(item?.explanation)
+  }));
+  return items.every(item => item.question && item.answer && item.options.length >= 2 && item.options.length <= 10 && item.options.every(Boolean)) ? items : null;
+}
+function formatAiCards(text) {
+  const list = parseAiList(text);
+  if (!list || !list.length || list.length > 100 || !list.every(item => readableAiValue(item?.question) && readableAiValue(item?.answer))) return null;
+  return list.map((item, i) => `Card ${i + 1}\nQuestion: ${readableAiValue(item.question)}\nAnswer: ${readableAiValue(item.answer)}`).join('\n\n');
+}
+function showAiQuiz(items) {
+  const container = $('#ai-quiz'); container.replaceChildren();
+  items.forEach((item, index) => {
+    const group = document.createElement('fieldset'); group.className = 'ai-question';
+    const title = document.createElement('legend'); title.textContent = `${index + 1}. ${item.question}`; group.append(title);
+    item.options.forEach((option, optionIndex) => {
+      const label = document.createElement('label'); label.className = 'ai-option';
+      const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `ai-question-${index}`; radio.value = String(optionIndex);
+      const text = document.createElement('span'); text.textContent = option; label.append(radio, text); group.append(label);
+    });
+    const check = document.createElement('button'); check.type = 'button'; check.className = 'dark-button'; check.textContent = 'Check answer';
+    const feedback = document.createElement('p'); feedback.className = 'journey-note'; feedback.setAttribute('aria-live', 'polite');
+    check.addEventListener('click', () => {
+      const selected = group.querySelector('input:checked');
+      if (!selected) { feedback.textContent = 'Choose an answer first.'; return; }
+      const choice = item.options[Number(selected.value)];
+      const answer = item.answer.trim(); const letter = /^([A-Za-z])(?:[.)\]:-]\s*|$)/.exec(answer);
+      const exact = choice.toLocaleLowerCase() === answer.toLocaleLowerCase();
+      const textMatch = normalizeQuizOption(choice) === normalizeQuizOption(answer);
+      const indexMatch = letter && letter[1].toUpperCase().charCodeAt(0) - 65 === Number(selected.value);
+      feedback.textContent = `${exact || textMatch || indexMatch ? 'Correct! ✦' : 'Check the answer below.'} Answer: ${answer}${item.explanation ? ` — ${item.explanation}` : ''}`;
+    });
+    group.append(check, feedback); container.append(group);
+  });
+}
 window.addEventListener('study-ai-result', event => {
   $('#ai-submit').disabled = false;
-  if (event.detail && event.detail.ok && typeof event.detail.text === 'string') { $('#ai-output').value = event.detail.text; $('#ai-status').textContent = 'Done. Review the result for mistakes.'; }
-  else $('#ai-status').textContent = event.detail?.text || 'AI request failed.';
+  if (event.detail && event.detail.ok && typeof event.detail.text === 'string') {
+    const raw = event.detail.text; let result = raw;
+    if (activeAiAction === 'quiz') {
+      const quiz = aiQuizItems(raw);
+      if (quiz) {
+        showAiQuiz(quiz);
+        result = quiz.map((q, i) => `${i + 1}. ${q.question}\n${q.options.join('\n')}\nAnswer: ${q.answer}${q.explanation ? `\nExplanation: ${q.explanation}` : ''}`).join('\n\n');
+      } else { $('#ai-status').textContent = 'Could not format this quiz. The original result is shown below; please try again.'; $('#ai-output').value = raw; return; }
+    } else if (activeAiAction === 'flashcards') result = formatAiCards(raw) || raw;
+    $('#ai-output').value = result; $('#ai-status').textContent = 'Done. Review the result for mistakes.';
+  } else $('#ai-status').textContent = event.detail?.text || 'AI request failed.';
 });

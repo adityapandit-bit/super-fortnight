@@ -1,5 +1,8 @@
 name: Build signed Android APK
 on:
+  push:
+    paths:
+      - '.github/workflows/android-release.yml'
   workflow_dispatch:
 permissions:
   contents: read

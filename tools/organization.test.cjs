@@ -2,6 +2,8 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {JSDOM, VirtualConsole} = require('jsdom');
 const fs = require('node:fs');
+const { IDBFactory } = require('fake-indexeddb');
+const { webcrypto } = require('node:crypto');
 const html = fs.readFileSync('index.html', 'utf8');
 const script = fs.readFileSync('app.js', 'utf8');
 function app(seed = {}) {
@@ -9,10 +11,10 @@ function app(seed = {}) {
   const errors = [];
   virtualConsole.on('jsdomError', e => { if (!e.message.includes('navigation')) errors.push(e); });
   const dom = new JSDOM(html, {url:'https://study.superfortnight.local/', runScripts:'outside-only', virtualConsole,
-    beforeParse(w) { w.scrollTo = () => {}; w.alert = () => {}; w.confirm = () => true; w.TextEncoder = TextEncoder;
+    beforeParse(w) { Object.defineProperty(w,'indexedDB',{value:new IDBFactory()}); Object.defineProperty(w.crypto,'subtle',{value:webcrypto.subtle}); w.scrollTo = () => {}; w.alert = () => {}; w.confirm = () => true; w.TextEncoder = TextEncoder;
       w.localStorage.setItem('sf-tour-complete','true'); w.localStorage.setItem('sf-update-seen','2026-12-15-private-backup');
       for (const [key,value] of Object.entries(seed)) w.localStorage.setItem(key,JSON.stringify(value)); }});
-  const w = dom.window, d = w.document; w.eval(script);
+  const w = dom.window, d = w.document; w.eval(script + '\nwindow.__setPdfTestState = () => { pdfUi.savedId="pdf-id"; pdfUi.subjectId=selectedSubjectId; pdfUi.name="source.pdf"; pdfUi.extractedPages=[1]; pdfUi.loadToken=7; };');
   const q = selector => d.querySelector(selector);
   const click = selector => q(selector).click();
   const submit = selector => q(selector).dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
@@ -30,7 +32,7 @@ test('navigation, old data and original workflows', () => {
   page('home'); click('#home-quick-add'); assert.equal(q('#quick-menu').hidden,false); w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true})); assert(q('#quick-menu').hidden);
   assert.equal(q('#notes-input').value,'Existing note'); assert.deepEqual(errors,[]); a.dom.window.close();
 });
-test('subject items, safe PDF links, search, and backup', () => {
+test('subject items, safe PDF links, search, and backup', async () => {
   const a=app({'sf-notes':'Original note'}),{w,q,click,submit,change,page,errors}=a;
   page('subjects'); click('.subject-open'); page('subject-workspace');
   q('#subject-item-title').value='Cell note'; q('#subject-item-content').value='Cell structure'; q('#subject-item-tag').value='biology'; submit('#subject-item-form');
@@ -42,7 +44,7 @@ test('subject items, safe PDF links, search, and backup', () => {
   click('[data-type=exam]'); q('#subject-item-title').value='Exam'; q('#subject-item-content').value='2026-99-99'; submit('#subject-item-form'); assert(q('#subject-item-status').textContent.includes('YYYY'));
   page('search'); q('#search-subject').value='default-0'; q('#search-tag').value='biology'; q('#search-favorites').value='favorites'; submit('#search-form'); assert(q('#search-results').textContent.includes('Edited note'));
   q('#search-from').value='2099-01-01'; change('#search-from'); assert(q('#search-results').textContent.includes('No matches'));
-  page('profile'); click('#backup-create'); const data=JSON.parse(q('#backup-data').value).data; assert.equal(data['sf-subject-items'].length,3); assert.equal(data['sf-notes'],'Original note'); assert.deepEqual(errors,[]); a.dom.window.close();
+  page('profile'); click('#backup-create'); await new Promise(resolve=>setTimeout(resolve,300)); assert(q('#backup-data').value,q('#backup-status').textContent); const data=JSON.parse(q('#backup-data').value).data; assert.equal(data['sf-subject-items'].length,3); assert.equal(data['sf-notes'],'Original note'); assert.deepEqual(errors,[]); a.dom.window.close();
 });
 test('copy general flashcards without deleting originals and preserve subject items when restoring an older backup', () => {
   const a=app({'sf-flashcards':[{id:'old',question:'What?',answer:'This'}]}),{w,q,click,page}=a;
@@ -77,4 +79,39 @@ test('PDF page ranges are bounded, deduplicated and sorted', () => {
   assert.throws(()=>w.parsePdfPages('',51));
   assert.throws(()=>w.parsePdfPages('1,',3));
   a.dom.window.close();
+});
+
+test('PDF AI drafts require citations, can be edited, regenerated and explicitly saved', async () => {
+  const a=app(),{w,q,click,page}=a; page('subjects'); click('.subject-open'); page('subject-workspace');
+  w.__setPdfTestState();
+  q('#pdf-text').value='--- Page 1 ---\nA source fact'; q('#pdf-ai-consent').checked=true; q('#pdf-ai-type').value='flashcards';
+  let sent; w.StudyUpdater={requestStudyAi(action,text){sent={action,text};}};
+  click('#pdf-ai-generate'); assert.equal(sent.action,'flashcards');
+  w.dispatchEvent(new w.CustomEvent('study-ai-result',{detail:{ok:true,text:JSON.stringify([{question:'Question',answer:'Missing citation'}])}}));
+  assert.match(q('#pdf-ai-status').textContent,/missing valid/); assert.equal(q('#pdf-ai-review').children.length,0);
+  click('#pdf-ai-generate'); w.dispatchEvent(new w.CustomEvent('study-ai-result',{detail:{ok:true,text:JSON.stringify([{question:'Question',answer:'Fact [Page 1]'},{question:'Other',answer:'Fact [Page 1]'}])}}));
+  assert.equal(q('#pdf-ai-review').children.length,2); assert.equal(w.localStorage.getItem('sf-subject-items'),null);
+  q('#pdf-ai-review textarea').value='Edited question'; q('#pdf-ai-review textarea').dispatchEvent(new w.Event('input'));
+  q('#pdf-ai-review .toolkit-item:last-child button').click(); assert.equal(q('#pdf-ai-review').children.length,1);
+  q('#pdf-ai-review .toolkit-item button:last-child').click(); assert.match(sent.text,/exactly one replacement/);
+  w.dispatchEvent(new w.CustomEvent('study-ai-result',{detail:{ok:true,text:JSON.stringify([{question:'Replacement',answer:'Fact [Page 1]'}])}}));
+  assert.equal(q('#pdf-ai-review textarea').value,'Replacement'); click('#pdf-ai-save');
+  const item=JSON.parse(w.localStorage.getItem('sf-subject-items'))[0]; assert.equal(item.type,'flashcard'); assert.deepEqual(item.sourcePages,[1]); assert.equal(item.sourcePdfId,'pdf-id'); a.dom.window.close();
+});
+
+test('PDF backup restores originals, rejects tampering and keeps v1 backups compatible', async () => {
+  const a=app({'sf-notes':'before'}), {w,q,click,page}=a; page('profile');
+  const bytes=new TextEncoder().encode('%PDF-1.4\nbackup test');
+  const digest=await webcrypto.subtle.digest('SHA-256',bytes); const hash=Buffer.from(digest).toString('hex');
+  const record={id:'default-0:'+hash,subjectId:'default-0',name:'source.pdf',createdAt:new Date().toISOString(),bytes:bytes.buffer};
+  await w.pdfStoreOperation('readwrite',store=>store.add(record)); click('#backup-create');
+  for(let i=0;i<100 && !q('#backup-data').value;i++) await new Promise(r=>setTimeout(r,10));
+  const backup=JSON.parse(q('#backup-data').value); assert.equal(backup.version,2); assert.equal(backup.pdfs.length,1);
+  await w.pdfStoreOperation('readwrite',store=>store.delete(record.id));
+  const tampered=structuredClone(backup); tampered.pdfs[0].data=Buffer.from('%PDF-1.4\ntampered').toString('base64'); q('#backup-data').value=JSON.stringify(tampered); click('#backup-restore');
+  for(let i=0;i<100 && !q('#backup-status').textContent.includes('invalid');i++) await new Promise(r=>setTimeout(r,10));
+  assert.match(q('#backup-status').textContent,/invalid/); assert.equal(await w.pdfStoreOperation('readonly',store=>store.count()),0);
+  q('#backup-data').value=JSON.stringify(backup); click('#backup-restore');
+  for(let i=0;i<100 && await w.pdfStoreOperation('readonly',store=>store.count())===0;i++) await new Promise(r=>setTimeout(r,10));
+  const restored=await w.pdfStoreOperation('readonly',store=>store.get(record.id)); assert.equal(restored.name,'source.pdf'); assert.deepEqual([...new Uint8Array(restored.bytes)],[...bytes]); a.dom.window.close();
 });

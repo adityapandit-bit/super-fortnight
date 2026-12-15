@@ -233,7 +233,7 @@ $('#subject-item-form').addEventListener('submit', event => {
   if (selectedSubjectType === 'pdf') { try { if (new URL(content).protocol !== 'https:') throw new Error('protocol'); } catch { $('#subject-item-status').textContent = 'Please use a valid HTTPS PDF link.'; return; } }
   if (selectedSubjectType === 'exam' && (!/^\d{4}-\d{2}-\d{2}$/.test(content) || !Number.isFinite(Date.parse(content)) || new Date(content).toISOString().slice(0,10) !== content)) { $('#subject-item-status').textContent = 'Use YYYY-MM-DD for the exam date.'; return; }
   const now = new Date().toISOString(); const original = subjectItems.find(item => item.id === editingSubjectItem && item.subjectId === selectedSubjectId && item.type === selectedSubjectType);
-  const item = {id:original?.id || `subject-${Date.now()}-${Math.random()}`,subjectId:selectedSubjectId,type:selectedSubjectType,title,content,tag,favorite:original?.favorite || false,createdAt:original?.createdAt || now,updatedAt:now};
+  const item = {...(original || {}),id:original?.id || `subject-${Date.now()}-${Math.random()}`,subjectId:selectedSubjectId,type:selectedSubjectType,title,content,tag,favorite:original?.favorite || false,createdAt:original?.createdAt || now,updatedAt:now};
   const next = original ? subjectItems.map(current => current.id === original.id ? item : current) : [...subjectItems,item];
   if (writeSubjectItems(next)) { resetSubjectEditor(); $('#subject-item-status').textContent = 'Saved on this device.'; renderSubjectWorkspace(); }
 });
@@ -508,22 +508,65 @@ function isBackupValueValid(key, value) {
     default: return false;
   }
 }
-$('#backup-create')?.addEventListener('click', () => {
+// Version 2 adds original PDFs. Legacy version 1 backups remain supported and never delete PDFs.
+function encodeBackupBytes(bytes) {
+  const array = new Uint8Array(bytes); let result = '';
+  for (let offset = 0; offset < array.length; offset += 32766) result += btoa(String.fromCharCode(...array.subarray(offset,offset+32766)));
+  return result;
+}
+function decodeBackupBytes(encoded) {
+  if (typeof encoded !== 'string' || encoded.length > Math.ceil(PDF_SIZE_LIMIT / 3) * 4 || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) throw new Error('Invalid PDF data');
+  const raw = atob(encoded), bytes = new Uint8Array(raw.length); for (let i=0;i<raw.length;i++) bytes[i] = raw.charCodeAt(i);
+  if (bytes.length < 5 || bytes.length > PDF_SIZE_LIMIT || String.fromCharCode(...bytes.subarray(0,5)) !== '%PDF-') throw new Error('Invalid PDF');
+  return bytes;
+}
+async function validateBackupPdfs(pdfs) {
+  if (!Array.isArray(pdfs) || pdfs.length > 100 || !globalThis.crypto?.subtle) throw new Error('Invalid PDF list');
+  const seen = new Set(), records = []; let total = 0;
+  for (const pdf of pdfs) {
+    if (!pdf || typeof pdf.subjectId !== 'string' || !pdf.subjectId || pdf.subjectId.length > 200 || typeof pdf.name !== 'string' || !pdf.name || pdf.name.length > 255 || typeof pdf.createdAt !== 'string' || pdf.createdAt.length > 100 || typeof pdf.id !== 'string' || seen.has(pdf.id)) throw new Error('Invalid PDF metadata');
+    const bytes = decodeBackupBytes(pdf.data); total += bytes.length; if (total > 50 * 1024 * 1024) throw new Error('Backup too large');
+    const digest = await crypto.subtle.digest('SHA-256',bytes); const hash = Array.from(new Uint8Array(digest), value=>value.toString(16).padStart(2,'0')).join('');
+    if (pdf.id !== `${pdf.subjectId}:${hash}`) throw new Error('PDF hash mismatch');
+    seen.add(pdf.id); records.push({id:pdf.id,subjectId:pdf.subjectId,name:pdf.name,createdAt:pdf.createdAt,bytes:bytes.buffer});
+  }
+  return records;
+}
+async function mergeBackupPdfs(records) {
+  const db = await openPdfStore();
+  try { await new Promise((resolve,reject)=>{
+    const tx=db.transaction('pdfs','readwrite'), store=tx.objectStore('pdfs'), keys=store.getAllKeys();
+    keys.onsuccess=()=>{ const existing = new Set(keys.result); records.forEach(record=>{ if (!existing.has(record.id)) store.add(record); }); };
+    tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(new Error('PDF restore failed')); tx.onabort=()=>reject(new Error('PDF restore aborted'));
+  }); } finally { db.close(); }
+}
+$('#backup-create')?.addEventListener('click', async () => {
+  const button = $('#backup-create'); button.disabled = true;
   try {
     const data = {}; backupKeys.forEach(key => { const raw = localStorage.getItem(key); if (raw !== null) { const value = JSON.parse(raw); if (!isBackupValueValid(key,value)) throw new Error('Invalid saved data'); data[key] = value; } });
-    const output = JSON.stringify({format:'super-fortnight-backup',version:1,data});
+    const records = await pdfStoreOperation('readonly',store=>store.getAll());
+    let size=0; const pdfs = records.map(record=>{ size += record.bytes.byteLength; if (size > 50 * 1024 * 1024 || records.length > 100) throw new Error('PDFs too large'); return {id:record.id,subjectId:record.subjectId,name:record.name,createdAt:record.createdAt,data:encodeBackupBytes(record.bytes)}; });
+    const output = JSON.stringify({format:'super-fortnight-backup',version:2,data,pdfs});
     $('#backup-data').value = output; $('#backup-data').focus(); $('#backup-data').select();
-    $('#backup-status').textContent = 'Backup created and selected. Copy it to a private, safe place. Never send it in chat or post it publicly.';
-  } catch { $('#backup-status').textContent = 'Could not create a backup. Your saved data was not changed.'; }
+    $('#backup-status').textContent = `Backup created with ${pdfs.length} original PDF(s). Copy it to a private, safe place. Never post it publicly.`;
+  } catch { $('#backup-status').textContent = 'Could not create a complete backup, including PDFs. Check storage and the 50 MB PDF limit. Your data was not changed.'; }
+  finally { button.disabled = false; }
 });
-$('#backup-restore')?.addEventListener('click', () => {
-  const field = $('#backup-data'); let backup;
-  try { if (field.value.length > 10000000) throw new Error('too large'); backup = JSON.parse(field.value); if (!backup || backup.format !== 'super-fortnight-backup' || backup.version !== 1 || !backup.data || typeof backup.data !== 'object' || Array.isArray(backup.data)) throw new Error('invalid'); const keys = Object.keys(backup.data); if (!keys.length || keys.some(key => !backupKeys.includes(key) || !isBackupValueValid(key,backup.data[key]))) throw new Error('invalid data'); }
+$('#backup-restore')?.addEventListener('click', async () => {
+  const field = $('#backup-data'); let backup, records = []; const button = $('#backup-restore');
+  try { if (field.value.length > 80 * 1024 * 1024) throw new Error('too large'); backup = JSON.parse(field.value); if (!backup || backup.format !== 'super-fortnight-backup' || ![1,2].includes(backup.version) || !backup.data || typeof backup.data !== 'object' || Array.isArray(backup.data)) throw new Error('invalid'); const keys = Object.keys(backup.data); if ((!keys.length && backup.version === 1) || keys.some(key => !backupKeys.includes(key) || !isBackupValueValid(key,backup.data[key]))) throw new Error('invalid data'); if (backup.version === 2) records = await validateBackupPdfs(backup.pdfs); }
   catch { $('#backup-status').textContent = 'That backup is invalid or unsupported. Nothing was changed.'; return; }
-  if (!window.confirm('Restore this backup? It replaces your existing tasks, notes and other saved study data on this device.')) return;
-  const old = new Map();
-  try { backupKeys.forEach(key => old.set(key,localStorage.getItem(key))); backupKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(backup.data,key)) localStorage.setItem(key,JSON.stringify(backup.data[key])); else if (key !== 'sf-subject-items') localStorage.removeItem(key); }); window.location.reload(); }
-  catch { old.forEach((value,key) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value); } catch {} }); $('#backup-status').textContent = 'Restore failed. The app tried to keep your previous data.'; }
+  if (!window.confirm('Restore this backup? It replaces existing study data and merges original PDFs.')) return;
+  const old = new Map(); button.disabled = true;
+  try {
+    backupKeys.forEach(key => old.set(key,localStorage.getItem(key)));
+    backupKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(backup.data,key)) localStorage.setItem(key,JSON.stringify(backup.data[key])); else if (key !== 'sf-subject-items') localStorage.removeItem(key); });
+    if (backup.version === 2) await mergeBackupPdfs(records);
+    window.location.reload();
+  } catch {
+    old.forEach((value,key) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value); } catch {} });
+    $('#backup-status').textContent = 'Restore failed. The app tried to keep your previous data.';
+  } finally { button.disabled = false; }
 });
 
 // Native sign-in is available only in a compatible Android build.
@@ -541,14 +584,15 @@ $('#account-signout')?.addEventListener('click', () => {
     window.StudyUpdater.signOutStudyAi(); $('#account-status').textContent = 'Signed out on this device.';
   } else $('#account-status').textContent = 'Google sign-in requires a newer Android app build.';
 });
-let activeAiAction = '';
+let activeAiAction = '', pendingAiRequest = null;
 $('#ai-form')?.addEventListener('submit', event => {
   event.preventDefault();
   const text = $('#ai-input').value.trim();
   if (!text || !$('#ai-consent').checked) return;
   if (new TextEncoder().encode(text).length > 20000) { $('#ai-status').textContent = 'Text is too large. Please shorten it.'; return; }
   if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { $('#ai-status').textContent = 'AI needs a newer Android app build and completed setup.'; return; }
-  activeAiAction = $('#ai-action').value;
+  if (pendingAiRequest) { $('#ai-status').textContent = 'An AI request is already running.'; return; }
+  activeAiAction = $('#ai-action').value; pendingAiRequest = {kind:'general'};
   $('#ai-quiz').replaceChildren(); $('#ai-cards-review').replaceChildren(); $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
   window.StudyUpdater.requestStudyAi(activeAiAction, text);
 });
@@ -641,6 +685,8 @@ function showAiQuiz(items) {
   });
 }
 window.addEventListener('study-ai-result', event => {
+  const request = pendingAiRequest; pendingAiRequest = null;
+  if (request?.kind === 'pdf') { handlePdfAiResult(request, event.detail); return; }
   $('#ai-submit').disabled = false;
   if (event.detail && event.detail.ok && typeof event.detail.text === 'string') {
     const raw = event.detail.text; let result = raw;
@@ -699,6 +745,7 @@ function clearPdfPreview() {
   if (pdfUi.doc) { pdfUi.doc.destroy().catch(() => {}); pdfUi.doc = null; }
   pdfUi.bytes = null; pdfUi.savedId = null; pdfUi.subjectId = null; pdfUi.name = '';
   $('#pdf-search-results').replaceChildren(); $('#pdf-search-status').textContent = '';
+  $('#pdf-ai-review').replaceChildren(); $('#pdf-ai-save').hidden = true; $('#pdf-ai-status').textContent = ''; pdfAiDraft = []; pdfAiContext = null;
   $('#pdf-viewer').hidden = true; $('#pdf-save').disabled = true; $('#pdf-delete').disabled = true; $('#pdf-save-note').disabled = true; $('#pdf-text').value = ''; pdfUi.extractedPages = [];
 }
 async function loadSubjectPdf(bytes, name, savedId) {
@@ -813,13 +860,14 @@ $('#pdf-search-form')?.addEventListener('submit', async event => {
   const query = $('#pdf-search-query').value.trim().toLocaleLowerCase(), doc = pdfUi.doc, token = pdfUi.loadToken;
   if (!query || !doc || pdfUi.extracting) return;
   const results = $('#pdf-search-results'), status = $('#pdf-search-status'); results.replaceChildren();
-  const useOcr = $('#pdf-search-ocr').checked, limit = useOcr ? Math.min(doc.numPages,10) : doc.numPages;
+  const useOcr = $('#pdf-search-ocr').checked; let pages;
+  try { const range = $('#pdf-search-range').value.trim(); pages = range ? parsePdfPages(range,doc.numPages) : Array.from({length:doc.numPages},(_,index)=>index+1); if (useOcr && pages.length > 10) throw new Error('For OCR search, choose a range of at most 10 pages.'); } catch (error) { status.textContent = error.message; return; }
   let worker, matches = 0, unsearchable = 0; pdfUi.extracting = true; pdfUi.cancelled = false;
   $('#pdf-cancel').disabled = false; $('#pdf-extract').disabled = true;
   try {
-    for (let pageNumber = 1; pageNumber <= limit; pageNumber++) {
+    for (const pageNumber of pages) {
       if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
-      status.textContent = `Searching page ${pageNumber} of ${limit}…`;
+      status.textContent = `Searching page ${pageNumber}…`;
       const page = await doc.getPage(pageNumber), content = await page.getTextContent();
       let text = content.items.map(item => typeof item.str === 'string' ? item.str + ' ' : '').join('').trim();
       if (text.length < 30 && useOcr) { if (!worker) worker = await createLocalOcr(); if (pdfUi.cancelled || token !== pdfUi.loadToken) break; text = (await recognizePdfPage(page,worker)).text || ''; }
@@ -834,7 +882,7 @@ $('#pdf-search-form')?.addEventListener('submit', async event => {
         row.append(snippet,open); results.append(row);
       }
     }
-    if (token === pdfUi.loadToken) status.textContent = pdfUi.cancelled ? 'Search cancelled; partial results shown.' : `${matches} page(s) matched.${unsearchable ? ` ${unsearchable} page(s) had little selectable text; enable OCR to search scans.` : ''}${useOcr && doc.numPages > limit ? ' OCR search is limited to the first 10 pages.' : ''}`;
+    if (token === pdfUi.loadToken) status.textContent = pdfUi.cancelled ? 'Search cancelled; partial results shown.' : `${matches} page(s) matched.${unsearchable ? ` ${unsearchable} page(s) had little selectable text; enable OCR to search scans.` : ''}`;
   } catch { if (token === pdfUi.loadToken) status.textContent = 'PDF search failed. Try again.'; }
   finally { if (worker) await worker.terminate().catch(() => {}); pdfUi.extracting = false; $('#pdf-cancel').disabled = true; $('#pdf-extract').disabled = false; }
 });
@@ -871,6 +919,76 @@ $('#pdf-extract')?.addEventListener('click', async () => {
     pdfStatus(pdfUi.cancelled ? 'Extraction cancelled. Partial text is shown.' : poor ? `Extracted ${output.length} pages. ${poor} page(s) have poor or missing text; review the original.` : `Extracted ${output.length} pages${recognized ? ` (${recognized} using OCR)` : ''}. Review the text for accuracy.`);
   } catch { if (token === pdfUi.loadToken) pdfStatus(useOcr ? 'Extraction or OCR failed. Check the app update and try a smaller page range.' : 'Text extraction failed. Try a smaller page range or another PDF.'); }
   finally { if (worker) await worker.terminate().catch(() => {}); pdfUi.extracting = false; $('#pdf-extract').disabled = false; $('#pdf-cancel').disabled = true; }
+});
+// Drafts remain in memory until explicitly saved. PDF text is sent only after consent.
+let pdfAiDraft = [], pdfAiContext = null;
+function pdfAiStatus(message) { $('#pdf-ai-status').textContent = message; }
+function requestPdfAi(replaceIndex = null) {
+  if (pendingAiRequest) { pdfAiStatus('An AI request is already running.'); return; }
+  if (!$('#pdf-ai-consent').checked) { pdfAiStatus('Please consent before sending text.'); return; }
+  if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { pdfAiStatus('AI requires the Android app and Google sign-in.'); return; }
+  if (!pdfUi.savedId || pdfUi.subjectId !== selectedSubjectId) { pdfAiStatus('Save the original PDF first.'); return; }
+  const text = $('#pdf-text').value.trim(), type = replaceIndex === null ? $('#pdf-ai-type').value : pdfAiDraft[replaceIndex]?.action;
+  if (!text || !pdfUi.extractedPages.length || !type) { pdfAiStatus('Extract PDF text first.'); return; }
+  if (pdfUi.extractedPages.some(page => !text.includes(`--- Page ${page} ---`))) { pdfAiStatus('Keep the extracted page labels before generating.'); return; }
+  if (replaceIndex !== null && (!pdfAiContext || pdfAiContext.pdfId !== pdfUi.savedId || pdfAiContext.source !== text)) { pdfAiStatus('The PDF or extracted text changed. Generate a new review instead.'); return; }
+  if (replaceIndex === null && pdfAiDraft.length && !window.confirm('Replace the current unsaved review?')) return;
+  const instruction = `Use only the following PDF text. Cite source pages as [Page N] for each ${type === 'summary' ? 'paragraph' : 'item'} using the page labels below. For each JSON item put citations in a string field named citation, for example [Page 1]. For quizzes provide at least two options, an answer, and an explanation. Do not use outside knowledge. ${replaceIndex !== null ? 'Return exactly one replacement item.' : ''}\n\n`;
+  const payload = instruction + text;
+  if (payload.length > 12000 || new TextEncoder().encode(payload).length > 20000) { pdfAiStatus('Extract fewer pages so the text is within the AI size limit.'); return; }
+  const context = {pdfId:pdfUi.savedId, name:pdfUi.name, subjectId:selectedSubjectId, pages:[...pdfUi.extractedPages], source:text, token:pdfUi.loadToken};
+  pendingAiRequest = {kind:'pdf',type,replaceIndex,context}; $('#pdf-ai-generate').disabled = true; $('#pdf-ai-review').querySelectorAll('button, textarea').forEach(el=>{el.disabled=true}); $('#pdf-ai-save').disabled=true; pdfAiStatus('Generating…');
+  window.StudyUpdater.requestStudyAi(type,payload);
+}
+function citationPages(text, allowed) {
+  const matches = [...text.matchAll(/\[Page\s+(\d+)\]/gi)].map(match => Number(match[1]));
+  return matches.length && matches.every(page => allowed.includes(page)) ? [...new Set(matches)] : null;
+}
+function handlePdfAiResult(request, detail) {
+  $('#pdf-ai-generate').disabled = false; $('#pdf-ai-review').querySelectorAll('button, textarea').forEach(el=>{el.disabled=false}); $('#pdf-ai-save').disabled=false;
+  if (request.context.token !== pdfUi.loadToken || request.context.subjectId !== selectedSubjectId) return;
+  if (!detail?.ok || typeof detail.text !== 'string') { pdfAiStatus(detail?.text || 'Generation failed. Try again.'); return; }
+  const type = request.type; let drafts;
+  if (type === 'summary') drafts = [{action:type,title:`PDF notes: ${request.context.name}`.slice(0,180),content:detail.text.trim()}];
+  else {
+    const values = parseAiList(detail.text);
+    if (!values || !values.length || values.length > 30) { pdfAiStatus('AI returned an invalid list. Try again.'); return; }
+    if (values.some(value => !readableAiValue(value?.question) || !readableAiValue(value?.answer) || (type === 'quiz' && (!Array.isArray(value?.options) || value.options.length < 2 || !readableAiValue(value?.explanation))))) { pdfAiStatus('AI returned incomplete items. Try again.'); return; }
+    drafts = values.map(value => {
+      const question = readableAiValue(value?.question), answer = readableAiValue(value?.answer), options = Array.isArray(value?.options) ? value.options.map(optionText).filter(Boolean) : [], explanation = readableAiValue(value?.explanation);
+      const citation = readableAiValue(value?.citation || value?.source || value?.page);
+      return {action:type,title:question,content:[...options,answer ? `Answer: ${answer}` : '',explanation ? `Explanation: ${explanation}` : '',citation].filter(Boolean).join('\n')};
+    });
+  }
+  if (type === 'summary' && drafts[0].content.split(/\n\s*\n/).some(paragraph => !citationPages(paragraph,request.context.pages))) { pdfAiStatus('Every note paragraph needs a valid [Page N] citation. Try again.'); return; }
+  if (request.replaceIndex !== null && drafts.length !== 1) { pdfAiStatus('Regeneration returned more than one item; original draft kept. Try again.'); return; }
+  if (drafts.some(d => !d.title || d.title.length > 180 || !d.content || d.content.length > 12000 || !citationPages(d.title+' '+d.content,request.context.pages))) { pdfAiStatus('AI response was missing valid [Page N] citations or exceeded limits. Draft unchanged; try again.'); return; }
+  if (request.replaceIndex === null) { const seen = new Set(); pdfAiDraft = drafts.filter(item=>{const key=(item.title+'\n'+item.content).toLocaleLowerCase().replace(/\s+/g,' ').trim(); if (seen.has(key)) return false; seen.add(key); return true;}); pdfAiContext = request.context; } else pdfAiDraft[request.replaceIndex] = drafts[0];
+  renderPdfAiReview(); pdfAiStatus('Review every item and citation against the original before saving.');
+}
+function renderPdfAiReview() {
+  const container = $('#pdf-ai-review'); container.replaceChildren();
+  pdfAiDraft.forEach((item,index) => {
+    const row = document.createElement('div'); row.className = 'toolkit-item toolkit-form';
+    const titleLabel = document.createElement('label'); titleLabel.textContent = `Item ${index+1} title / question`;
+    const title = document.createElement('textarea'); title.value = item.title; title.maxLength = 180; title.setAttribute('aria-label',`Item ${index+1} title or question`);
+    const contentLabel = document.createElement('label'); contentLabel.textContent = 'Content / answer and citation';
+    const content = document.createElement('textarea'); content.value = item.content; content.maxLength = 12000; content.setAttribute('aria-label',`Item ${index+1} content and citation`);
+    title.addEventListener('input',()=>{item.title=title.value}); content.addEventListener('input',()=>{item.content=content.value});
+    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete draft'; remove.addEventListener('click',()=>{pdfAiDraft.splice(index,1); renderPdfAiReview();});
+    const regenerate = document.createElement('button'); regenerate.type='button'; regenerate.textContent='Regenerate item'; regenerate.addEventListener('click',()=>requestPdfAi(index));
+    row.append(titleLabel,title,contentLabel,content,remove,regenerate); container.append(row);
+  });
+  $('#pdf-ai-save').hidden = !pdfAiDraft.length;
+}
+$('#pdf-ai-generate')?.addEventListener('click',()=>requestPdfAi());
+$('#pdf-ai-save')?.addEventListener('click',()=>{
+  if (!pdfAiContext || pdfAiContext.pdfId !== pdfUi.savedId || pdfAiContext.subjectId !== selectedSubjectId || !pdfAiDraft.length) { pdfAiStatus('The source PDF changed. Generate again.'); return; }
+  if (pdfAiDraft.some(item=>!item.title.trim() || item.title.length > 180 || !item.content.trim() || item.content.length > 12000 || !citationPages(item.title+' '+item.content,pdfAiContext.pages))) { pdfAiStatus('Each item needs a title, content and valid [Page N] citation.'); return; }
+  if (!window.confirm(`Save ${pdfAiDraft.length} reviewed item(s) to this subject?`)) return;
+  const now = new Date().toISOString(); const additions = pdfAiDraft.map((item,index)=>({id:`pdf-ai-${Date.now()}-${index}-${Math.random()}`,subjectId:selectedSubjectId,type:item.action === 'summary' ? 'note' : item.action === 'flashcards' ? 'flashcard' : 'quiz',title:item.title.trim(),content:item.content.trim(),tag:'pdf',favorite:false,createdAt:now,updatedAt:now,sourcePdfId:pdfAiContext.pdfId,sourcePdfName:pdfAiContext.name,sourcePages:citationPages(item.title+' '+item.content,pdfAiContext.pages)}));
+  if (writeSubjectItems([...subjectItems,...additions])) { pdfAiDraft=[]; renderPdfAiReview(); pdfAiStatus('Reviewed items saved in subject Notes, Flashcards or Quizzes.'); renderSubjectWorkspace(); }
+  else pdfAiStatus('Could not save. Existing data was not changed.');
 });
 $('#pdf-text')?.addEventListener('input', () => { $('#pdf-save-note').disabled = !pdfUi.savedId || !pdfUi.extractedPages.length || !$('#pdf-text').value.trim(); });
 $('#pdf-save-note')?.addEventListener('click', () => {

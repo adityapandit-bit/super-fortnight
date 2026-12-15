@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
                 String mime = FILES.get(name); byte[] content = activeFiles.get(name);
                 if (mime == null || content == null) return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
                 Map<String, String> headers = new HashMap<>(); headers.put("Cache-Control", "no-store");
-                return new WebResourceResponse(mime, mime.equals("image/png") ? null : "UTF-8", 200, "OK", headers, new ByteArrayInputStream(content));
+                return new WebResourceResponse(mime, (mime.equals("image/png") || mime.equals("application/gzip")) ? null : "UTF-8", 200, "OK", headers, new ByteArrayInputStream(content));
             }
         });
         setContentView(webView);

@@ -696,7 +696,7 @@ async function refreshSubjectPdfs() {
 function clearPdfPreview() {
   pdfUi.loadToken++; pdfUi.cancelled = true;
   if (pdfUi.renderTask) { pdfUi.renderTask.cancel(); pdfUi.renderTask = null; }
-  if (pdfUi.doc) { pdfUi.doc.destroy(); pdfUi.doc = null; }
+  if (pdfUi.doc) { pdfUi.doc.destroy().catch(() => {}); pdfUi.doc = null; }
   pdfUi.bytes = null; pdfUi.savedId = null; pdfUi.subjectId = null; pdfUi.name = '';
   $('#pdf-viewer').hidden = true; $('#pdf-save').disabled = true; $('#pdf-delete').disabled = true; $('#pdf-save-note').disabled = true; $('#pdf-text').value = ''; pdfUi.extractedPages = [];
 }

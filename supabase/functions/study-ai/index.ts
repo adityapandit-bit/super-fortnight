@@ -51,11 +51,11 @@ Deno.serve(async (req) => {
   if (!/^[a-z0-9.-]+$/.test(model)) return response(503, {error:'AI configuration error.'}, requestOrigin);
   try {
     const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {method:'POST', headers:{'Content-Type':'application/json', 'x-goog-api-key':gemini}, body:JSON.stringify({systemInstruction:{parts:[{text:instructions[body.action]}]},contents:[{role:'user',parts:[{text:body.text.trim()}]}],generationConfig:{maxOutputTokens:2048,temperature:0.3}}), signal:AbortSignal.timeout(30000)});
-    if (!upstream.ok) return response(502, {error:'AI service unavailable. Please try again later.'}, requestOrigin);
+    if (!upstream.ok) { console.error('Gemini request failed; HTTP status:', upstream.status); return response(502, {error:'AI service unavailable. Please try again later.'}, requestOrigin); }
     const result = await upstream.json();
     const parts = result?.candidates?.[0]?.content?.parts;
     const text = Array.isArray(parts) ? parts.map((part: {text?: unknown}) => typeof part.text === 'string' ? part.text : '').join('').trim() : '';
-    if (!text) return response(502, {error:'AI did not return a response.'}, requestOrigin);
+    if (!text) { console.error('Gemini returned no usable text; finish reason:', result?.candidates?.[0]?.finishReason || 'none'); return response(502, {error:'AI did not return a response.'}, requestOrigin); }
     return response(200, {result:text}, requestOrigin);
-  } catch { return response(502, {error:'AI service unavailable. Please try again later.'}, requestOrigin); }
+  } catch { console.error('Gemini request failed or timed out'); return response(502, {error:'AI service unavailable. Please try again later.'}, requestOrigin); }
 });

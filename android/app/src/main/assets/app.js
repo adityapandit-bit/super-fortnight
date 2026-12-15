@@ -45,24 +45,31 @@ function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 10
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 // Each workspace area has its own screen; hash links also support Android Back.
-const pageNames = { home: 'Dashboard', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', 'study-ai': 'Study AI', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'My profile', subjects: 'My subjects', tasks: 'My tasks', focus: 'Focus timer', notes: 'Quick notes' };
+const pageNames = { home: 'Home', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', 'study-ai': 'Study AI', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'Settings', subjects: 'Subjects', tasks: 'My tasks', focus: 'Focus timer', progress: 'Progress', notes: 'Quick notes' };
 const journeyPages = ['exams', 'habits', 'wellness', 'sounds'];
 const toolkitPages = ['study-ai', 'flashcards', 'practice', 'search', 'clips'];
 function showPage() {
   const requested = location.hash.slice(1) || 'home';
   const page = Object.prototype.hasOwnProperty.call(pageNames, requested) ? requested : 'home';
-  document.querySelector('.welcome').hidden = page !== 'home';
-  document.querySelector('.overview').hidden = page !== 'home';
+  document.querySelector('.welcome').hidden = true;
+  document.querySelector('.overview').hidden = page !== 'progress';
   document.querySelector('#home-summary').hidden = page !== 'home';
   document.getElementById('planning').hidden = !journeyPages.includes(page);
   document.getElementById('study-toolkit').hidden = !toolkitPages.includes(page);
-  [...journeyPages, ...toolkitPages, 'challenges', 'mindmap', 'vocabulary', 'profile', 'subjects', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
+  [...journeyPages, ...toolkitPages, 'challenges', 'mindmap', 'vocabulary', 'profile', 'subjects', 'progress', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
   const workspace = document.querySelector('.workspace-grid');
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
   document.querySelector('#page-title').textContent = pageNames[page];
-  document.querySelectorAll('.bottom-nav a').forEach(link => { const active = link.getAttribute('href') === `#${page}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
-  document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${page}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
+  const recentAllowed = ['subjects','notes','practice','flashcards','study-ai','focus','exams','tasks','clips','mindmap','vocabulary'];
+  try {
+    if (recentAllowed.includes(page)) sessionStorage.setItem('sf-recent-page', page);
+    const recent = sessionStorage.getItem('sf-recent-page');
+    if (recentAllowed.includes(recent)) { $('#home-continue').href = `#${recent}`; $('#home-continue-text').textContent = pageNames[recent]; }
+  } catch {}
+  const section = ({tasks:'home',notes:'subjects',exams:'subjects',search:'subjects',flashcards:'practice','study-ai':'practice',clips:'practice',mindmap:'practice',vocabulary:'practice',sounds:'focus',wellness:'focus',habits:'progress',challenges:'progress'})[page] || page;
+  document.querySelectorAll('.bottom-nav a').forEach(link => { const active = link.getAttribute('href') === `#${section}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
+  document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${section}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }
 const pageTrail = []; let previousPageHash = location.hash || '#home'; let navigatingBack = false;
@@ -215,7 +222,19 @@ function renderPractice() {
 }
 function renderClips() { const list = $('#clip-list'); if (!list) return; list.replaceChildren(); clips.forEach(clip => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = clip.title; const content = document.createElement('p'); content.textContent = clip.content; const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove clip'; remove.addEventListener('click', () => { clips = clips.filter(c => c.id !== clip.id); storage.set('sf-clips', clips); renderClips(); }); item.append(title, content, remove); list.append(item); }); }
 $('#clip-form')?.addEventListener('submit', event => { event.preventDefault(); const title = $('#clip-title').value.trim(), content = $('#clip-content').value.trim(); if (!title || !content) return; clips.push({id: `${Date.now()}-${Math.random()}`, title, content}); storage.set('sf-clips', clips); event.target.reset(); renderClips(); });
-$('#search-form')?.addEventListener('submit', event => { event.preventDefault(); const query = $('#search-query').value.trim().toLocaleLowerCase(); if (!query) return; const entries = [{type:'Note', text: $('#notes-input').value}, {type:'Formatted note', text: $('#rich-note')?.innerText || ''}, ...tasks.map(item => ({type:'Task', text:item.text})), ...subjects.flatMap(subject => [{type:'Subject',text:subject.name}, ...subject.chapters.map(chapter => ({type:'Chapter',text:`${subject.name}: ${chapter.name}`}))]), ...flashcards.map(card => ({type:'Flashcard',text:`${card.question} — ${card.answer}`})), ...clips.map(clip => ({type:'Clip',text:`${clip.title}: ${clip.content}`}))]; const matches = entries.filter(item => item.text && item.text.toLocaleLowerCase().includes(query)); const results = $('#search-results'); results.replaceChildren(); if (!matches.length) { const p = document.createElement('p'); p.className = 'journey-note'; p.textContent = 'No matches found.'; results.append(p); } matches.slice(0, 30).forEach(match => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = match.type; const text = document.createElement('p'); text.textContent = match.text.length > 250 ? `${match.text.slice(0, 250)}…` : match.text; item.append(title, text); results.append(item); }); });
+function runStudySearch() {
+  const query = $('#search-query').value.trim().toLocaleLowerCase();
+  const type = $('#search-type').value, sort = $('#search-sort').value;
+  const entries = [{type:'Note', text: $('#notes-input').value}, {type:'Formatted note', text: $('#rich-note')?.innerText || ''}, ...tasks.map(item => ({type:'Task', text:item.text})), ...subjects.flatMap(subject => [{type:'Subject',text:subject.name}, ...subject.chapters.map(chapter => ({type:'Chapter',text:`${subject.name}: ${chapter.name}`}))]), ...flashcards.map(card => ({type:'Flashcard',text:`${card.question} — ${card.answer}`})), ...clips.map(clip => ({type:'Study clip',text:`${clip.title}: ${clip.content}`}))];
+  const matches = entries.filter(item => item.text && (!query || item.text.toLocaleLowerCase().includes(query)) && (type === 'all' || item.type === type));
+  if (sort === 'name') matches.sort((a,b) => a.text.localeCompare(b.text));
+  const results = $('#search-results'); results.replaceChildren();
+  if (!matches.length) { const p = document.createElement('p'); p.className = 'journey-note'; p.textContent = 'No matches found.'; results.append(p); }
+  const routes = {'Note':'notes','Formatted note':'notes','Task':'tasks','Subject':'subjects','Chapter':'subjects','Flashcard':'flashcards','Study clip':'clips'};
+  matches.slice(0, 30).forEach(match => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = match.type; const text = document.createElement('p'); text.textContent = match.text.length > 250 ? `${match.text.slice(0, 250)}…` : match.text; const open = document.createElement('a'); open.className = 'toolkit-link'; open.href = `#${routes[match.type]}`; open.textContent = 'Open ↗'; item.append(title, text, open); results.append(item); });
+}
+$('#search-form')?.addEventListener('submit', event => { event.preventDefault(); runStudySearch(); });
+['search-type','search-sort'].forEach(id => document.getElementById(id)?.addEventListener('change', runStudySearch));
 renderCards(); renderPractice(); renderClips();
 
 let mindmap = storage.get('sf-mindmap', {root:'', nodes:[]});
@@ -274,8 +293,11 @@ function applyTheme(theme) { const dark = theme === 'dark'; document.body.classL
 applyTheme(storage.get('sf-theme', 'light'));
 themeSelect?.addEventListener('change', () => { storage.set('sf-theme', themeSelect.value); applyTheme(themeSelect.value); });
 const quickToggle = $('#quick-toggle'), quickMenu = $('#quick-menu');
+$('#home-quick-add')?.addEventListener('click', () => { if (quickMenu.hidden) quickToggle.click(); quickMenu.querySelector('a')?.focus(); });
 quickToggle?.addEventListener('click', () => { const opening = quickMenu.hidden; quickMenu.hidden = !opening; quickToggle.setAttribute('aria-expanded', String(opening)); });
-quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : $('#notes-input'); field?.focus(); }, 50); }));
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && quickMenu && !quickMenu.hidden) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); quickToggle.focus(); } });
+document.addEventListener('click', event => { if (quickMenu && !quickMenu.hidden && !event.target.closest('.quick-actions') && !event.target.closest('#home-quick-add')) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); } });
+quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : target === '#study-ai' ? $('#ai-input') : $('#notes-input'); field?.focus(); }, 50); }));
 const tour = [
   ['Welcome to Super Fortnight', 'Your cozy place for studying, planning and making progress.'],
   ['Find your way around', 'Use the bottom tabs for the main pages and the workspace menu for every tool.'],

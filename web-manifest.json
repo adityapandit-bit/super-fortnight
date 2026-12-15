@@ -1,9 +1,17 @@
 {
-  "version": "243a168a860d9a46",
+  "version": "2bc048565f2dc505",
   "files": {
-    "index.html": "11fa439a9ad3a0fc98a3d4799c5ae3456f890bb57c8a804dd05e90d2fb2ba072",
-    "app.js": "b248ca0cd93f5b884906f9d1df8536ab0424a3013f69a6a03bba5b610368e5a5",
-    "styles.css": "16649d673d1c056f8b0583c90657ec52199be2bb12a740b71aac72fced43ed08",
-    "assets/logo.png": "abb882243e9bd1112ca08517910da36f456ec39fbd25911dd946e9669d90ef0a"
+    "index.html": "1abdb694049f1344c4de27204c16daee4bcea237f70c2253aeaaccc1d8c9edcd",
+    "app.js": "ba78683be15a385fdee576734ff14f3ebc819b4ddaf464e536b3aa36032f37bd",
+    "styles.css": "cb1d4725c5cb1e4c0cdae71c0b7f1818b8129c37b4215db974aaa54847c8f052",
+    "assets/logo.png": "abb882243e9bd1112ca08517910da36f456ec39fbd25911dd946e9669d90ef0a",
+    "assets/pdfjs/pdf.min.mjs": "3a1ca77d9631db2c4a1000f95d93978e210bfdf221818a8753b05907ccab4c0f",
+    "assets/pdfjs/pdf.worker.min.mjs": "7c7370c1e8d2e5478572d566b2ed2080cc4bf82006132bf3d563363d0fca6f33",
+    "assets/pdfjs/LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+    "assets/ocr/tesseract.min.js": "a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8",
+    "assets/ocr/worker.min.js": "aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc",
+    "assets/ocr/tesseract-core-lstm.wasm.js": "8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa",
+    "assets/ocr/eng.traineddata.gz": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91",
+    "assets/ocr/LICENSE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
   }
 }

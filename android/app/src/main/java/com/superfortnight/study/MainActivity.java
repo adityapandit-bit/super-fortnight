@@ -18,6 +18,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import android.util.AtomicFile;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
+import android.content.ActivityNotFoundException;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -54,8 +57,18 @@ public class MainActivity extends Activity {
         Map<String, String> files = new HashMap<>();
         files.put("index.html", "text/html"); files.put("app.js", "text/javascript");
         files.put("styles.css", "text/css"); files.put("assets/logo.png", "image/png");
+        files.put("assets/pdfjs/pdf.min.mjs", "text/javascript");
+        files.put("assets/pdfjs/pdf.worker.min.mjs", "text/javascript");
+        files.put("assets/pdfjs/LICENSE", "text/plain");
+        files.put("assets/ocr/tesseract.min.js", "text/javascript");
+        files.put("assets/ocr/worker.min.js", "text/javascript");
+        files.put("assets/ocr/tesseract-core-lstm.wasm.js", "text/javascript");
+        files.put("assets/ocr/eng.traineddata.gz", "application/gzip");
+        files.put("assets/ocr/LICENSE", "text/plain");
         FILES = Collections.unmodifiableMap(files);
     }
+    private static final int PICK_PDF_REQUEST = 837;
+    private ValueCallback<Uri[]> pendingPdfPicker;
     private WebView webView;
     private AtomicFile updateFile;
     private volatile Map<String, byte[]> activeFiles;
@@ -73,13 +86,25 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false); settings.setAllowContentAccess(true);
         webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface public boolean supportsPdfPicker() { return true; }
             @JavascriptInterface public void checkForUpdates() { checkUpdates(true); }
             @JavascriptInterface public void signInToSupabase() { runOnUiThread(() -> MainActivity.this.signInToSupabase()); }
             @JavascriptInterface public void signOutStudyAi() { accessToken = null; notifySignIn("Signed out on this device."); }
             @JavascriptInterface public void requestStudyAi(String action, String text) { MainActivity.this.requestStudyAi(action, text); }
         }, "StudyUpdater");
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (view != webView || webView.getUrl() == null || !webView.getUrl().startsWith("https://" + APP_HOST + "/") || pendingPdfPicker != null) return false;
+                pendingPdfPicker = callback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivityForResult(intent, PICK_PDF_REQUEST); }
+                catch (ActivityNotFoundException error) { pendingPdfPicker = null; callback.onReceiveValue(null); }
+                return true;
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
@@ -199,6 +224,19 @@ public class MainActivity extends Activity {
 
     private void notifySignIn(String message) { runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }); }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PDF_REQUEST && pendingPdfPicker != null) {
+            ValueCallback<Uri[]> callback = pendingPdfPicker; pendingPdfPicker = null;
+            Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            callback.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
+        }
+    }
+    @Override protected void onDestroy() {
+        if (pendingPdfPicker != null) { pendingPdfPicker.onReceiveValue(null); pendingPdfPicker = null; }
+        super.onDestroy();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (initialResume) initialResume = false;
@@ -280,7 +318,7 @@ public class MainActivity extends Activity {
     }
     private static byte[] readBytes(InputStream input) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int length, total = 0;
-        while ((length = input.read(buffer)) != -1) { total += length; if (total > 2 * 1024 * 1024) throw new Exception("File too large"); output.write(buffer, 0, length); }
+        while ((length = input.read(buffer)) != -1) { total += length; if (total > 32 * 1024 * 1024) throw new Exception("File too large"); output.write(buffer, 0, length); }
         return output.toByteArray();
     }
     private static String sha256(byte[] data) throws Exception {

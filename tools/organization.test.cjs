@@ -68,3 +68,13 @@ test('five primary destinations, accessible settings, and task controls', () => 
   page('home'); click('#home-quick-add'); assert.equal(q('#home-quick-add').getAttribute('aria-expanded'),'true');
   d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true})); assert.equal(q('#home-quick-add').getAttribute('aria-expanded'),'false'); a.dom.window.close();
 });
+test('PDF page ranges are bounded, deduplicated and sorted', () => {
+  const a=app(),{w}=a;
+  assert.equal(JSON.stringify(w.parsePdfPages('4, 1-3, 2',5)),'[1,2,3,4]');
+  assert.equal(JSON.stringify(w.parsePdfPages('',3)),'[1,2,3]');
+  assert.throws(()=>w.parsePdfPages('3-1',5));
+  assert.throws(()=>w.parsePdfPages('2-51',50));
+  assert.throws(()=>w.parsePdfPages('',51));
+  assert.throws(()=>w.parsePdfPages('1,',3));
+  a.dom.window.close();
+});

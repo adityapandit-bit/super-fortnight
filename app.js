@@ -186,6 +186,18 @@ function renderSubjectWorkspace() {
     const row = document.createElement('article'); row.className = 'toolkit-item subject-resource';
     const title = document.createElement('strong'); title.textContent = item.title; row.append(title);
     const meta = document.createElement('p'); meta.textContent = `${item.tag ? '#' + item.tag + ' · ' : ''}Updated ${item.updatedAt.slice(0,10)}`; row.append(meta);
+    if (typeof item.sourcePdfId === 'string' && typeof item.sourcePdfName === 'string' && Array.isArray(item.sourcePages)) {
+      const pages = item.sourcePages.filter(value => Number.isSafeInteger(value) && value > 0).slice(0,50);
+      const source = document.createElement('p'); source.textContent = `Source: ${item.sourcePdfName}${pages.length ? ' · pages ' + pages.join(', ') : ''}`; row.append(source);
+      const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Open original PDF';
+      open.addEventListener('click', async () => {
+        try { const record = await pdfStoreOperation('readonly',store => store.get(item.sourcePdfId)); if (!record || record.subjectId !== selectedSubjectId) throw new Error('Missing original');
+          $('#pdf-study-panel').open = true; await loadSubjectPdf(record.bytes,record.name,record.id);
+          if (pdfUi.doc && pages.length && pages[0] <= pdfUi.doc.numPages) { pdfUi.page = pages[0]; await renderPdfPage(); }
+          $('#pdf-study-panel').scrollIntoView({block:'start'});
+        } catch { pdfStatus('Original PDF is not available on this device.'); $('#pdf-study-panel').open = true; }
+      }); row.append(open);
+    }
     if (item.type === 'pdf') {
       try { const url = new URL(item.content); if (url.protocol !== 'https:') throw new Error('Unsafe URL'); const link = document.createElement('a'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.className = 'toolkit-link'; link.textContent = 'Open PDF link ↗'; row.append(link); }
       catch { const error = document.createElement('p'); error.textContent = 'Invalid PDF link.'; row.append(error); }
@@ -647,3 +659,200 @@ window.addEventListener('study-ai-result', event => {
     $('#ai-output').value = result; $('#ai-status').textContent = 'Done. Review the result for mistakes.';
   } else $('#ai-status').textContent = event.detail?.text || 'AI request failed.';
 });
+
+// Offline PDF import preview. No PDF content or API credentials are uploaded here.
+const pdfUi = {doc:null, bytes:null, name:'', savedId:null, subjectId:null, page:1, loadToken:0, renderTask:null, cancelled:false, extracting:false, extractedPages:[]};
+const PDF_SIZE_LIMIT = 10 * 1024 * 1024, PDF_PAGE_LIMIT = 50;
+function pdfStatus(message) { const status = window.document?.querySelector('#pdf-status'); if (status) status.textContent = message; }
+function openPdfStore() {
+  return new Promise((resolve,reject) => {
+    if (!window.indexedDB) { reject(new Error('Offline storage is unavailable.')); return; }
+    const request = indexedDB.open('super-fortnight-pdfs',1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('pdfs')) request.result.createObjectStore('pdfs',{keyPath:'id'}); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(new Error('Could not open offline PDF storage.'));
+    request.onblocked = () => reject(new Error('PDF storage is blocked by another open app tab.'));
+  });
+}
+async function pdfStoreOperation(mode, action) {
+  const db = await openPdfStore();
+  try { return await new Promise((resolve,reject) => {
+    let result; const tx = db.transaction('pdfs',mode); const request = action(tx.objectStore('pdfs'));
+    request.onsuccess = () => { result = request.result; };
+    request.onerror = () => reject(new Error('PDF storage operation failed.'));
+    tx.oncomplete = () => resolve(result); tx.onerror = () => reject(new Error('PDF storage operation failed.')); tx.onabort = () => reject(new Error('PDF storage operation was cancelled.'));
+  }); } finally { db.close(); }
+}
+async function refreshSubjectPdfs() {
+  if (!selectedSubjectId) return;
+  const subjectId = selectedSubjectId, select = $('#pdf-saved'); select.replaceChildren(new Option('Choose a saved PDF',''));
+  try {
+    const records = await pdfStoreOperation('readonly', store => store.getAll());
+    if (subjectId !== selectedSubjectId) return;
+    records.filter(record => record.subjectId === subjectId).sort((a,b) => a.name.localeCompare(b.name)).forEach(record => select.add(new Option(record.name, record.id)));
+    if (pdfUi.savedId && pdfUi.subjectId === subjectId) select.value = pdfUi.savedId;
+  } catch { pdfStatus('Offline PDF storage is unavailable on this device.'); }
+}
+function clearPdfPreview() {
+  pdfUi.loadToken++; pdfUi.cancelled = true;
+  if (pdfUi.renderTask) { pdfUi.renderTask.cancel(); pdfUi.renderTask = null; }
+  if (pdfUi.doc) { pdfUi.doc.destroy(); pdfUi.doc = null; }
+  pdfUi.bytes = null; pdfUi.savedId = null; pdfUi.subjectId = null; pdfUi.name = '';
+  $('#pdf-viewer').hidden = true; $('#pdf-save').disabled = true; $('#pdf-delete').disabled = true; $('#pdf-save-note').disabled = true; $('#pdf-text').value = ''; pdfUi.extractedPages = [];
+}
+async function loadSubjectPdf(bytes, name, savedId) {
+  clearPdfPreview(); const token = pdfUi.loadToken, subjectId = selectedSubjectId;
+  if (!subjectId) { pdfStatus('Choose a subject first.'); return; }
+  if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 5 || bytes.byteLength > PDF_SIZE_LIMIT) { pdfStatus('Choose a PDF smaller than 10 MB.'); return; }
+  const prefix = new TextDecoder('ascii').decode(new Uint8Array(bytes,0,Math.min(1024,bytes.byteLength)));
+  if (!prefix.includes('%PDF-')) { pdfStatus('This file does not appear to be a valid PDF.'); return; }
+  pdfStatus('Opening PDF…');
+  try {
+    const pdfjs = await import('./assets/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./assets/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+    const doc = await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false,disableFontFace:true,useSystemFonts:false}).promise;
+    if (token !== pdfUi.loadToken || subjectId !== selectedSubjectId) { await doc.destroy(); return; }
+    pdfUi.doc = doc; pdfUi.bytes = bytes; pdfUi.name = name; pdfUi.savedId = savedId; pdfUi.subjectId = subjectId; pdfUi.page = 1;
+    $('#pdf-viewer').hidden = false; $('#pdf-save').disabled = !!savedId; $('#pdf-delete').disabled = !savedId; $('#pdf-range').value = '';
+    pdfStatus(`${name} opened (${doc.numPages} pages). ${savedId ? 'Available offline on this device.' : 'Save the original to keep it offline.'}`);
+    await renderPdfPage();
+  } catch (error) {
+    if (token === pdfUi.loadToken) pdfStatus(error?.name === 'PasswordException' ? 'Password-protected PDFs are not supported yet.' : 'Could not open this PDF. Check the file or update the Android app.');
+  }
+}
+async function renderPdfPage() {
+  if (!pdfUi.doc) return;
+  const doc = pdfUi.doc, pageNumber = pdfUi.page, token = pdfUi.loadToken;
+  if (pdfUi.renderTask) pdfUi.renderTask.cancel();
+  $('#pdf-page-label').textContent = `Page ${pageNumber} of ${doc.numPages}`;
+  $('#pdf-prev').disabled = pageNumber <= 1; $('#pdf-next').disabled = pageNumber >= doc.numPages;
+  try {
+    const page = await doc.getPage(pageNumber); if (token !== pdfUi.loadToken || pageNumber !== pdfUi.page) return;
+    const raw = page.getViewport({scale:1}); const viewport = page.getViewport({scale:Math.min(1.25,900 / raw.width)});
+    const canvas = $('#pdf-canvas'); canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+    const task = page.render({canvasContext:canvas.getContext('2d'),viewport}); pdfUi.renderTask = task; await task.promise;
+    if (pdfUi.renderTask === task) pdfUi.renderTask = null;
+  } catch (error) { if (error?.name !== 'RenderingCancelledException' && token === pdfUi.loadToken) pdfStatus('Could not render this page. You can still try extracting its text.'); }
+}
+function parsePdfPages(value, count) {
+  const result = new Set(); const parts = value.trim() ? value.split(',') : [`1-${count}`];
+  for (const part of parts) {
+    const match = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part); if (!match) throw new Error('Use page numbers like 1-3, 5.');
+    const start = Number(match[1]), end = Number(match[2] || match[1]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end > count || end < start) throw new Error(`Choose pages between 1 and ${count}.`);
+    if (end - start + 1 > PDF_PAGE_LIMIT) throw new Error('Select at most 50 pages at a time.');
+    for (let number = start; number <= end; number++) { result.add(number); if (result.size > PDF_PAGE_LIMIT) throw new Error('Select at most 50 pages at a time.'); }
+  }
+  return [...result].sort((a,b) => a-b);
+}
+$('#pdf-file')?.addEventListener('change', async event => {
+  const file = event.target.files?.[0]; if (!file) { pdfStatus('No PDF selected.'); return; }
+  if (file.size > PDF_SIZE_LIMIT) { pdfStatus('PDF is too large. Choose a file up to 10 MB.'); event.target.value = ''; return; }
+  try { await loadSubjectPdf(await file.arrayBuffer(),file.name,null); } catch { pdfStatus('Could not read the selected file.'); }
+  event.target.value = '';
+});
+$('#pdf-saved')?.addEventListener('change', async event => {
+  const id = event.target.value; if (!id) return;
+  try { const record = await pdfStoreOperation('readonly',store => store.get(id)); if (!record || record.subjectId !== selectedSubjectId) throw new Error('Missing'); await loadSubjectPdf(record.bytes,record.name,record.id); }
+  catch { pdfStatus('Could not reopen this saved PDF.'); }
+});
+$('#pdf-save')?.addEventListener('click', async () => {
+  if (!pdfUi.bytes || !pdfUi.subjectId || pdfUi.savedId) return;
+  const subjectId = pdfUi.subjectId, token = pdfUi.loadToken; $('#pdf-save').disabled = true;
+  try {
+    if (!globalThis.crypto?.subtle) throw new Error('Secure hashing is unavailable on this device.');
+    const digest = await crypto.subtle.digest('SHA-256',pdfUi.bytes);
+    const hash = Array.from(new Uint8Array(digest),value => value.toString(16).padStart(2,'0')).join('');
+    const id = `${subjectId}:${hash}`; const bytes = pdfUi.bytes, name = pdfUi.name;
+    if (token !== pdfUi.loadToken || subjectId !== selectedSubjectId) return;
+    const existing = await pdfStoreOperation('readonly',store => store.get(id));
+    if (token !== pdfUi.loadToken || subjectId !== selectedSubjectId) return;
+    if (existing) { pdfUi.savedId = id; $('#pdf-delete').disabled = false; pdfStatus('This PDF is already saved in this subject.'); }
+    else {
+      await pdfStoreOperation('readwrite',store => store.add({id,subjectId,name,bytes,createdAt:new Date().toISOString()}));
+      if (token !== pdfUi.loadToken || subjectId !== selectedSubjectId) return;
+      pdfUi.savedId = id; $('#pdf-delete').disabled = false; pdfStatus('Original PDF saved offline on this device.');
+    }
+    $('#pdf-save-note').disabled = !pdfUi.extractedPages.length || !$('#pdf-text').value.trim();
+    await refreshSubjectPdfs();
+  } catch { if (token === pdfUi.loadToken) { pdfStatus('Could not save the PDF. Device storage may be full or unavailable.'); $('#pdf-save').disabled = false; } }
+});
+$('#pdf-delete')?.addEventListener('click', async () => {
+  const id = pdfUi.savedId, subjectId = pdfUi.subjectId, token = pdfUi.loadToken;
+  if (!id || subjectId !== selectedSubjectId || !window.confirm('Delete this saved original PDF from this device?')) return;
+  try { await pdfStoreOperation('readwrite',store => store.delete(id)); if (token !== pdfUi.loadToken) return; pdfUi.savedId = null; $('#pdf-save').disabled = false; $('#pdf-delete').disabled = true; await refreshSubjectPdfs(); pdfStatus('Saved PDF deleted. You can save the open copy again.'); }
+  catch { pdfStatus('Could not delete the saved PDF.'); }
+});
+$('#pdf-prev')?.addEventListener('click', () => { if (pdfUi.doc && pdfUi.page > 1) { pdfUi.page--; renderPdfPage(); } });
+$('#pdf-next')?.addEventListener('click', () => { if (pdfUi.doc && pdfUi.page < pdfUi.doc.numPages) { pdfUi.page++; renderPdfPage(); } });
+$('#pdf-cancel')?.addEventListener('click', () => { pdfUi.cancelled = true; pdfStatus('Cancelling after the current page…'); });
+let tesseractLibrary;
+function loadLocalOcr() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractLibrary) tesseractLibrary = new Promise((resolve,reject) => {
+    const script = document.createElement('script'); script.src = './assets/ocr/tesseract.min.js';
+    script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('OCR library unavailable'));
+    script.onerror = () => reject(new Error('OCR library unavailable')); document.head.append(script);
+  }).catch(error => { tesseractLibrary = null; throw error; });
+  return tesseractLibrary;
+}
+async function createLocalOcr() {
+  const tesseract = await loadLocalOcr(), root = new URL('./assets/ocr/',document.baseURI).href;
+  return tesseract.createWorker('eng', 1, {workerPath:root+'worker.min.js',corePath:root+'tesseract-core-lstm.wasm.js',langPath:root,workerBlobURL:false,cacheMethod:'none',gzip:true});
+}
+async function recognizePdfPage(page,worker) {
+  const raw = page.getViewport({scale:1}); const scale = Math.min(2, 3000 / Math.max(raw.width,raw.height));
+  const viewport = page.getViewport({scale}); const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+  try { await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise; return (await worker.recognize(canvas)).data; }
+  finally { canvas.width = 0; canvas.height = 0; }
+}
+$('#pdf-extract')?.addEventListener('click', async () => {
+  if (!pdfUi.doc || pdfUi.extracting) return;
+  let pages; try { pages = parsePdfPages($('#pdf-range').value,pdfUi.doc.numPages); } catch (error) { pdfStatus(error.message); return; }
+  const useOcr = $('#pdf-use-ocr').checked;
+  if (useOcr && pages.length > 10) { pdfStatus('Choose at most 10 pages when English OCR is enabled.'); return; }
+  const doc = pdfUi.doc, token = pdfUi.loadToken; pdfUi.extracting = true; pdfUi.cancelled = false;
+  $('#pdf-extract').disabled = true; $('#pdf-cancel').disabled = false; $('#pdf-text').value = ''; $('#pdf-save-note').disabled = true; pdfUi.extractedPages = []; let worker;
+  try {
+    const output = [], completedPages = []; let poor = 0, recognized = 0;
+    for (const number of pages) {
+      if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
+      pdfStatus(`Extracting page ${number}…`);
+      const page = await doc.getPage(number), content = await page.getTextContent();
+      if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
+      let text = content.items.map(item => typeof item.str === 'string' ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim();
+      let source = '';
+      if (text.length < 30 && useOcr) {
+        pdfStatus(`Running English OCR on page ${number}…`);
+        if (!worker) worker = await createLocalOcr();
+        if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
+        const result = await recognizePdfPage(page,worker); text = (result.text || '').trim(); recognized++;
+        source = '[English OCR — verify against the original]\n';
+        if (text.length < 30 || !Number.isFinite(result.confidence) || result.confidence < 65) poor++;
+      } else if (text.length < 30) poor++;
+      if (pdfUi.cancelled || token !== pdfUi.loadToken) break;
+      output.push(`--- Page ${number} ---\n${source}${text || '[No text found]'}`); completedPages.push(number);
+    }
+    if (token !== pdfUi.loadToken) return;
+    $('#pdf-text').value = output.join('\n\n'); pdfUi.extractedPages = completedPages;
+    $('#pdf-save-note').disabled = !pdfUi.savedId || !completedPages.length;
+    pdfStatus(pdfUi.cancelled ? 'Extraction cancelled. Partial text is shown.' : poor ? `Extracted ${output.length} pages. ${poor} page(s) have poor or missing text; review the original.` : `Extracted ${output.length} pages${recognized ? ` (${recognized} using OCR)` : ''}. Review the text for accuracy.`);
+  } catch { if (token === pdfUi.loadToken) pdfStatus(useOcr ? 'Extraction or OCR failed. Check the app update and try a smaller page range.' : 'Text extraction failed. Try a smaller page range or another PDF.'); }
+  finally { if (worker) await worker.terminate().catch(() => {}); pdfUi.extracting = false; $('#pdf-extract').disabled = false; $('#pdf-cancel').disabled = true; }
+});
+$('#pdf-text')?.addEventListener('input', () => { $('#pdf-save-note').disabled = !pdfUi.savedId || !pdfUi.extractedPages.length || !$('#pdf-text').value.trim(); });
+$('#pdf-save-note')?.addEventListener('click', () => {
+  const content = $('#pdf-text').value.trim();
+  if (!pdfUi.savedId || pdfUi.subjectId !== selectedSubjectId || !pdfUi.extractedPages.length || !content) { pdfStatus('Save the original PDF and extract text before saving a note.'); return; }
+  if (content.length > 12000) { pdfStatus('The note is too long. Extract fewer pages or edit it to 12,000 characters.'); return; }
+  if (!window.confirm('Save this reviewed text as a new subject note? Existing notes will not be overwritten.')) return;
+  const now = new Date().toISOString();
+  const item = {id:`pdf-note-${Date.now()}-${Math.random()}`,subjectId:selectedSubjectId,type:'note',title:`PDF notes: ${pdfUi.name}`.slice(0,180),content,tag:'pdf',favorite:false,createdAt:now,updatedAt:now,sourcePdfId:pdfUi.savedId,sourcePdfName:pdfUi.name,sourcePages:[...pdfUi.extractedPages]};
+  if (writeSubjectItems([...subjectItems,item])) { $('#pdf-save-note').disabled = true; pdfStatus('Reviewed text saved as a new subject note. Page labels and the PDF name were kept.'); renderSubjectWorkspace(); }
+});
+if (window.StudyUpdater && typeof window.StudyUpdater.supportsPdfPicker !== 'function') $('#pdf-native-message').hidden = false;
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#subject-workspace') { if (pdfUi.subjectId && pdfUi.subjectId !== selectedSubjectId) clearPdfPreview(); refreshSubjectPdfs(); }
+});
+if (location.hash === '#subject-workspace' && selectedSubjectId) refreshSubjectPdfs();

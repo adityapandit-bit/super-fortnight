@@ -59,3 +59,12 @@ test('AI quiz remains interactive and output is treated as text', () => {
   assert.equal(q('.ai-question legend').textContent,'1. <img src=x onerror=alert(1)>'); assert.equal(q('.ai-question img'),null);
   q('.ai-question input').checked=true; q('.ai-question button').click(); assert.match(q('.ai-question .journey-note').textContent,/Correct/); a.dom.window.close();
 });
+test('five primary destinations, accessible settings, and task controls', () => {
+  const a=app(),{q,d,click,page,w}=a;
+  assert.equal(d.querySelectorAll('.bottom-nav a').length,5);
+  assert.equal(d.querySelectorAll('.sidebar nav .nav-link').length,5);
+  assert.equal(q('.settings-link').getAttribute('href'),'#profile');
+  page('tasks'); assert.equal(q('.task-tools').open,false); click('.task-tools summary'); assert.equal(q('.task-tools').open,true);
+  page('home'); click('#home-quick-add'); assert.equal(q('#home-quick-add').getAttribute('aria-expanded'),'true');
+  d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true})); assert.equal(q('#home-quick-add').getAttribute('aria-expanded'),'false'); a.dom.window.close();
+});

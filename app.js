@@ -51,6 +51,7 @@ const toolkitPages = ['study-ai', 'flashcards', 'practice', 'search', 'clips'];
 function showPage() {
   const requested = location.hash.slice(1) || 'home';
   const page = Object.prototype.hasOwnProperty.call(pageNames, requested) ? requested : 'home';
+  document.body.dataset.page = page;
   document.querySelector('.welcome').hidden = true;
   document.querySelector('.overview').hidden = page !== 'progress';
   document.querySelector('#home-summary').hidden = page !== 'home';
@@ -61,6 +62,7 @@ function showPage() {
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
   document.querySelector('#page-title').textContent = pageNames[page];
+  const settingsLink = document.querySelector('.settings-link'); if (settingsLink) { if (page === 'profile') settingsLink.setAttribute('aria-current', 'page'); else settingsLink.removeAttribute('aria-current'); }
   const recentAllowed = ['subjects','notes','practice','flashcards','study-ai','focus','exams','tasks','clips','mindmap','vocabulary'];
   try {
     if (recentAllowed.includes(page)) sessionStorage.setItem('sf-recent-page', page);
@@ -71,7 +73,10 @@ function showPage() {
   document.querySelectorAll('.bottom-nav a').forEach(link => { const active = link.getAttribute('href') === `#${section}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${section}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
+  // Native hash navigation may scroll after the route handler; reset after layout.
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => window.scrollTo(0, 0));
 }
+window.addEventListener('load', () => { if (location.hash) window.scrollTo(0, 0); }, {once:true});
 const pageTrail = []; let previousPageHash = location.hash || '#home'; let navigatingBack = false;
 $('#page-back').addEventListener('click', () => { const target = pageTrail.pop() || '#home'; navigatingBack = true; if ((location.hash || '#home') === target) { navigatingBack = false; return; } location.hash = target; });
 window.addEventListener('hashchange', () => { if (!navigatingBack) pageTrail.push(previousPageHash); navigatingBack = false; previousPageHash = location.hash || '#home'; showPage(); });
@@ -117,7 +122,7 @@ function renderSubjects(openId) {
     });
     const form = document.createElement('form'); form.className = 'task-form chapter-form';
     const input = document.createElement('input'); input.placeholder = 'Add a chapter...'; input.maxLength = 120; input.required = true; input.setAttribute('aria-label', `New chapter for ${subject.name}`);
-    const add = document.createElement('button'); add.type = 'submit'; add.textContent = '＋'; add.setAttribute('aria-label', 'Add chapter');
+    const add = document.createElement('button'); add.type = 'submit'; add.textContent = '+'; add.setAttribute('aria-label', 'Add chapter');
     form.append(input, add); form.addEventListener('submit', event => { event.preventDefault(); const value = input.value.trim(); if (!value) return; subject.chapters.push({ id: `${Date.now()}-${Math.random()}`, name: value, done: false }); storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
     const openWorkspace = document.createElement('button'); openWorkspace.type = 'button'; openWorkspace.className = 'dark-button subject-open'; openWorkspace.textContent = 'Open subject workspace ↗';
     openWorkspace.addEventListener('click', () => { setSubjectWorkspace(subject.id); location.hash = '#subject-workspace'; });
@@ -308,7 +313,7 @@ function renderPractice() {
     const choices = [card.answer, ...answers.filter(answer => answer !== card.answer).sort(() => Math.random() - .5).slice(0, 3)].sort(() => Math.random() - .5);
     choices.forEach(answer => { const option = document.createElement('option'); option.value = answer; option.textContent = answer; input.append(option); });
   } else { input = document.createElement('input'); input.className = 'practice-answer'; input.placeholder = 'Type your answer...'; input.setAttribute('aria-label', 'Your answer'); input.required = true; }
-  const actions = document.createElement('div'); actions.className = 'practice-actions'; const check = document.createElement('button'); check.type = 'submit'; check.className = 'dark-button'; check.textContent = 'Check answer ↗'; const next = document.createElement('button'); next.type = 'button'; next.className = 'dark-button'; next.textContent = 'Next card ↗'; actions.append(check, next);
+  const actions = document.createElement('div'); actions.className = 'practice-actions'; const check = document.createElement('button'); check.type = 'submit'; check.className = 'dark-button'; check.textContent = 'Check answer ↗'; const next = document.createElement('button'); next.type = 'button'; next.className = 'secondary-button'; next.textContent = 'Next card ↗'; actions.append(check, next);
   const feedback = document.createElement('p'); feedback.className = 'practice-feedback'; feedback.setAttribute('aria-live', 'polite');
   form.append(input, actions, feedback); form.addEventListener('submit', event => { event.preventDefault(); const normalize = value => value.trim().toLocaleLowerCase().replace(/\s+/g, ' '); feedback.textContent = (normalize(input.value) === normalize(card.answer) ? 'Exactly right! ✦' : `Compare with your answer: ${card.answer}`) + (card.explanation ? `\nExplanation: ${card.explanation}` : ''); feedback.style.whiteSpace = 'pre-wrap'; }); next.addEventListener('click', () => { practiceIndex = (practiceIndex + 1) % flashcards.length; renderPractice(); }); area.append(q, form);
 }
@@ -401,10 +406,10 @@ applyTheme(storage.get('sf-theme', 'light'));
 themeSelect?.addEventListener('change', () => { storage.set('sf-theme', themeSelect.value); applyTheme(themeSelect.value); });
 const quickToggle = $('#quick-toggle'), quickMenu = $('#quick-menu');
 $('#home-quick-add')?.addEventListener('click', () => { if (quickMenu.hidden) quickToggle.click(); quickMenu.querySelector('a')?.focus(); });
-quickToggle?.addEventListener('click', () => { const opening = quickMenu.hidden; quickMenu.hidden = !opening; quickToggle.setAttribute('aria-expanded', String(opening)); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && quickMenu && !quickMenu.hidden) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); quickToggle.focus(); } });
-document.addEventListener('click', event => { if (quickMenu && !quickMenu.hidden && !event.target.closest('.quick-actions') && !event.target.closest('#home-quick-add')) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); } });
-quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); if (target === '#study-ai') $('#ai-action').value = 'quiz'; setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : target === '#study-ai' ? $('#ai-input') : $('#notes-input'); field?.focus(); }, 50); }));
+quickToggle?.addEventListener('click', () => { const opening = quickMenu.hidden; quickMenu.hidden = !opening; quickToggle.setAttribute('aria-expanded', String(opening)); $('#home-quick-add')?.setAttribute('aria-expanded', String(opening)); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && quickMenu && !quickMenu.hidden) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); $('#home-quick-add')?.setAttribute('aria-expanded', 'false'); quickToggle.focus(); } });
+document.addEventListener('click', event => { if (quickMenu && !quickMenu.hidden && !event.target.closest('.quick-actions') && !event.target.closest('#home-quick-add')) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); $('#home-quick-add')?.setAttribute('aria-expanded', 'false'); } });
+quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); $('#home-quick-add')?.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); if (target === '#study-ai') $('#ai-action').value = 'quiz'; setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : target === '#study-ai' ? $('#ai-input') : $('#notes-input'); field?.focus(); }, 50); }));
 const tour = [
   ['Welcome to Super Fortnight', 'Your cozy place for studying, planning and making progress.'],
   ['Find your way around', 'Use the bottom tabs for the main pages and the workspace menu for every tool.'],

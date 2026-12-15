@@ -1,0 +1,1 @@
+{"name":"super-fortnight-ai-server","version":"0.1.0","private":true,"type":"module","engines":{"node":">=20"},"scripts":{"start":"node server.js","test":"node --test"},"dependencies":{"google-auth-library":"^9.15.1"}}

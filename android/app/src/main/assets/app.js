@@ -124,7 +124,7 @@ $('#subject-form')?.addEventListener('submit', event => { event.preventDefault()
 renderSubjects();
 
 // Increase this version when a future web update should be announced.
-const APP_UPDATE_VERSION = '2026-12-15-formatted-notes';
+const APP_UPDATE_VERSION = '2026-12-15-private-backup';
 const updatePopup = $('#update-popup');
 if (updatePopup && !window.StudyUpdater && storage.get('sf-update-seen', '') !== APP_UPDATE_VERSION) {
   updatePopup.hidden = false;
@@ -333,3 +333,48 @@ if (richEditor) {
   richEditor.addEventListener('paste', event => { event.preventDefault(); const text = (event.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, text); });
   document.querySelectorAll('.rich-toolbar button').forEach(button => { button.addEventListener('mousedown', event => event.preventDefault()); button.addEventListener('click', () => { richEditor.focus(); document.execCommand(button.dataset.format, false, null); storage.set('sf-rich-note', sanitizeRichNote(richEditor.innerHTML)); }); });
 }
+
+// Explicit allow-list: never exports authentication tokens, provider keys, or arbitrary storage.
+const backupKeys = ['sf-tasks','sf-sessions','sf-notes','sf-note-pinned','sf-rich-note','sf-subjects','sf-exam','sf-habit-days','sf-flashcards','sf-clips','sf-mindmap','sf-vocabulary','sf-profile','sf-challenge','sf-theme'];
+function isBackupValueValid(key, value) {
+  const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const text = v => typeof v === 'string' && v.length <= 12000;
+  const bool = v => typeof v === 'boolean';
+  const maybeText = v => v === undefined || text(v);
+  const list = (v, check) => Array.isArray(v) && v.length <= 3000 && v.every(check);
+  const chapter = c => obj(c) && text(c.id) && text(c.name) && bool(c.done);
+  switch (key) {
+    case 'sf-notes': case 'sf-rich-note': return typeof value === 'string' && value.length <= 250000;
+    case 'sf-theme': return value === 'light' || value === 'dark';
+    case 'sf-note-pinned': return bool(value);
+    case 'sf-sessions': return Number.isSafeInteger(value) && value >= 0;
+    case 'sf-habit-days': return list(value, v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
+    case 'sf-tasks': return list(value, v => obj(v) && text(v.id) && text(v.text) && bool(v.done) && (v.pinned === undefined || bool(v.pinned)) && (v.tags === undefined || list(v.tags,text)) && (v.priority === undefined || ['low','normal','high'].includes(v.priority)));
+    case 'sf-subjects': return list(value, v => obj(v) && text(v.id) && text(v.name) && list(v.chapters,chapter));
+    case 'sf-flashcards': return list(value, v => obj(v) && text(v.id) && text(v.question) && text(v.answer) && maybeText(v.explanation));
+    case 'sf-clips': return list(value, v => obj(v) && text(v.id) && text(v.title) && text(v.content));
+    case 'sf-vocabulary': return list(value, v => obj(v) && text(v.id) && text(v.word) && text(v.meaning) && text(v.language));
+    case 'sf-exam': return value === null || (obj(value) && text(value.name) && typeof value.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.date));
+    case 'sf-mindmap': return obj(value) && text(value.root) && list(value.nodes, v => obj(v) && text(v.id) && text(v.text));
+    case 'sf-profile': return obj(value) && maybeText(value.name) && maybeText(value.grade) && maybeText(value.goal);
+    case 'sf-challenge': return value === null || (obj(value) && text(value.name) && [3,7,14,30].includes(value.target) && list(value.days, v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)));
+    default: return false;
+  }
+}
+$('#backup-create')?.addEventListener('click', () => {
+  try {
+    const data = {}; backupKeys.forEach(key => { const raw = localStorage.getItem(key); if (raw !== null) { const value = JSON.parse(raw); if (!isBackupValueValid(key,value)) throw new Error('Invalid saved data'); data[key] = value; } });
+    const output = JSON.stringify({format:'super-fortnight-backup',version:1,data});
+    $('#backup-data').value = output; $('#backup-data').focus(); $('#backup-data').select();
+    $('#backup-status').textContent = 'Backup created and selected. Copy it to a private, safe place. Never send it in chat or post it publicly.';
+  } catch { $('#backup-status').textContent = 'Could not create a backup. Your saved data was not changed.'; }
+});
+$('#backup-restore')?.addEventListener('click', () => {
+  const field = $('#backup-data'); let backup;
+  try { if (field.value.length > 1000000) throw new Error('too large'); backup = JSON.parse(field.value); if (!backup || backup.format !== 'super-fortnight-backup' || backup.version !== 1 || !backup.data || typeof backup.data !== 'object' || Array.isArray(backup.data)) throw new Error('invalid'); const keys = Object.keys(backup.data); if (!keys.length || keys.some(key => !backupKeys.includes(key) || !isBackupValueValid(key,backup.data[key]))) throw new Error('invalid data'); }
+  catch { $('#backup-status').textContent = 'That backup is invalid or unsupported. Nothing was changed.'; return; }
+  if (!window.confirm('Restore this backup? It replaces your existing tasks, notes and other saved study data on this device.')) return;
+  const old = new Map();
+  try { backupKeys.forEach(key => old.set(key,localStorage.getItem(key))); backupKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(backup.data,key)) localStorage.setItem(key,JSON.stringify(backup.data[key])); else localStorage.removeItem(key); }); window.location.reload(); }
+  catch { old.forEach((value,key) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value); } catch {} }); $('#backup-status').textContent = 'Restore failed. The app tried to keep your previous data.'; }
+});

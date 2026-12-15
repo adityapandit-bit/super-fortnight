@@ -402,7 +402,7 @@ $('#ai-form')?.addEventListener('submit', event => {
   if (new TextEncoder().encode(text).length > 20000) { $('#ai-status').textContent = 'Text is too large. Please shorten it.'; return; }
   if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { $('#ai-status').textContent = 'AI needs a newer Android app build and completed setup.'; return; }
   activeAiAction = $('#ai-action').value;
-  $('#ai-quiz').replaceChildren(); $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
+  $('#ai-quiz').replaceChildren(); $('#ai-cards-review').replaceChildren(); $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
   window.StudyUpdater.requestStudyAi(activeAiAction, text);
 });
 // Model output is untrusted. Only use textContent and form controls, never HTML.
@@ -436,10 +436,37 @@ function aiQuizItems(text) {
   }));
   return items.every(item => item.question && item.answer && item.options.length >= 2 && item.options.length <= 10 && item.options.every(Boolean)) ? items : null;
 }
-function formatAiCards(text) {
+function aiCardItems(text) {
   const list = parseAiList(text);
-  if (!list || !list.length || list.length > 100 || !list.every(item => readableAiValue(item?.question) && readableAiValue(item?.answer))) return null;
-  return list.map((item, i) => `Card ${i + 1}\nQuestion: ${readableAiValue(item.question)}\nAnswer: ${readableAiValue(item.answer)}`).join('\n\n');
+  if (!list || !list.length || list.length > 100) return null;
+  const cards = list.map(item => ({question: readableAiValue(item?.question), answer: readableAiValue(item?.answer)}));
+  return cards.every(card => card.question && card.answer && card.question.length <= 180 && card.answer.length <= 1000) ? cards : null;
+}
+function showAiCards(cards) {
+  const container = $('#ai-cards-review'); container.replaceChildren();
+  const title = document.createElement('h3'); title.textContent = 'Review and edit your cards'; container.append(title);
+  const fields = cards.map((card, index) => {
+    const form = document.createElement('div'); form.className = 'ai-card-review toolkit-form toolkit-item';
+    const questionLabel = document.createElement('label'); questionLabel.textContent = `Card ${index + 1} question`;
+    const question = document.createElement('textarea'); question.value = card.question; question.maxLength = 180; question.setAttribute('aria-label', `Card ${index + 1} question`);
+    const answerLabel = document.createElement('label'); answerLabel.textContent = 'Answer';
+    const answer = document.createElement('textarea'); answer.value = card.answer; answer.maxLength = 1000; answer.setAttribute('aria-label', `Card ${index + 1} answer`);
+    form.append(questionLabel, question, answerLabel, answer); container.append(form); return {question, answer};
+  });
+  const save = document.createElement('button'); save.type = 'button'; save.className = 'dark-button'; save.textContent = 'Save cards to Flashcards ↗';
+  const status = document.createElement('p'); status.className = 'journey-note'; status.setAttribute('aria-live', 'polite');
+  save.addEventListener('click', () => {
+    const values = fields.map(field => ({question:field.question.value.trim(), answer:field.answer.value.trim()}));
+    if (values.some(card => !card.question || !card.answer || card.question.length > 180 || card.answer.length > 1000)) { status.textContent = 'Please enter a question and answer for every card within the length limits.'; return; }
+    const additions = values.map((card, index) => ({id:`ai-${Date.now()}-${index}-${Math.random()}`, ...card, explanation:''}));
+    const updated = [...flashcards, ...additions];
+    try { localStorage.setItem('sf-flashcards', JSON.stringify(updated)); }
+    catch { status.textContent = 'Could not save cards on this device. Please try again.'; return; }
+    flashcards = updated; renderCards(); renderPractice(); save.disabled = true;
+    status.textContent = `${additions.length} ${additions.length === 1 ? 'card saved' : 'cards saved'} on this device. Open Flashcards to practise.`;
+    const link = document.createElement('a'); link.href = '#flashcards'; link.className = 'toolkit-link'; link.textContent = 'Open Flashcards ↗'; container.append(link);
+  });
+  container.append(save, status);
 }
 function showAiQuiz(items) {
   const container = $('#ai-quiz'); container.replaceChildren();
@@ -477,7 +504,11 @@ window.addEventListener('study-ai-result', event => {
         showAiQuiz(quiz);
         result = quiz.map((q, i) => `${i + 1}. ${q.question}\n${q.options.join('\n')}\nAnswer: ${q.answer}${q.explanation ? `\nExplanation: ${q.explanation}` : ''}`).join('\n\n');
       } else { $('#ai-result-details').open = true; $('#ai-status').textContent = 'Could not format this quiz. The original result is shown below; please try again.'; $('#ai-output').value = raw; return; }
-    } else if (activeAiAction === 'flashcards') result = formatAiCards(raw) || raw;
+    } else if (activeAiAction === 'flashcards') {
+      const cards = aiCardItems(raw);
+      if (cards) { showAiCards(cards); result = cards.map((card, i) => `Card ${i + 1}\nQuestion: ${card.question}\nAnswer: ${card.answer}`).join('\n\n'); }
+      else { $('#ai-output').value = raw; $('#ai-status').textContent = 'Could not prepare these cards for saving. The original result is below; try again.'; return; }
+    }
     $('#ai-output').value = result; $('#ai-status').textContent = 'Done. Review the result for mistakes.';
   } else $('#ai-status').textContent = event.detail?.text || 'AI request failed.';
 });

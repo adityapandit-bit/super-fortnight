@@ -45,7 +45,7 @@ function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 10
 $('#timer-toggle').addEventListener('click', () => { if (interval) { tick(); if (!interval) return; clearInterval(interval); interval = null; deadline = null; $('#timer-toggle').innerHTML = 'Resume focus <span>↗</span>'; $('#timer-status').textContent = 'PAUSED'; } else { if (remaining === 0) remaining = duration; deadline = Date.now() + remaining * 1000; interval = setInterval(tick, 250); $('#timer-toggle').innerHTML = 'Pause timer <span>Ⅱ</span>'; $('#timer-status').textContent = 'YOU’RE DOING GREAT'; renderTimer(); } });
 $('#timer-reset').addEventListener('click', () => { clearInterval(interval); interval = null; deadline = null; remaining = duration; renderTimer(); $('#timer-toggle').innerHTML = 'Start focusing <span>↗</span>'; $('#timer-status').textContent = 'READY WHEN YOU ARE'; });
 // Each workspace area has its own screen; hash links also support Android Back.
-const pageNames = { home: 'Home', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', 'study-ai': 'Study AI', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'Settings', subjects: 'Subjects', tasks: 'My tasks', focus: 'Focus timer', progress: 'Progress', notes: 'Quick notes' };
+const pageNames = { home: 'Home', exams: 'Exams', habits: 'Study habits', challenges: 'Challenges', wellness: 'Wellness', sounds: 'Focus sounds', 'study-ai': 'Study AI', flashcards: 'Flashcards', practice: 'Practice', search: 'Search', clips: 'Study clips', mindmap: 'Mind map', vocabulary: 'Vocabulary', profile: 'Settings', subjects: 'Subjects', 'subject-workspace': 'Subject workspace', tasks: 'My tasks', focus: 'Focus timer', progress: 'Progress', notes: 'Quick notes' };
 const journeyPages = ['exams', 'habits', 'wellness', 'sounds'];
 const toolkitPages = ['study-ai', 'flashcards', 'practice', 'search', 'clips'];
 function showPage() {
@@ -56,7 +56,7 @@ function showPage() {
   document.querySelector('#home-summary').hidden = page !== 'home';
   document.getElementById('planning').hidden = !journeyPages.includes(page);
   document.getElementById('study-toolkit').hidden = !toolkitPages.includes(page);
-  [...journeyPages, ...toolkitPages, 'challenges', 'mindmap', 'vocabulary', 'profile', 'subjects', 'progress', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
+  [...journeyPages, ...toolkitPages, 'challenges', 'mindmap', 'vocabulary', 'profile', 'subjects', 'subject-workspace', 'progress', 'tasks', 'focus', 'notes'].forEach(id => { document.getElementById(id).hidden = page !== id; });
   const workspace = document.querySelector('.workspace-grid');
   workspace.hidden = !['tasks', 'focus', 'notes'].includes(page);
   document.querySelector('.right-column').hidden = !['focus', 'notes'].includes(page);
@@ -67,7 +67,7 @@ function showPage() {
     const recent = sessionStorage.getItem('sf-recent-page');
     if (recentAllowed.includes(recent)) { $('#home-continue').href = `#${recent}`; $('#home-continue-text').textContent = pageNames[recent]; }
   } catch {}
-  const section = ({tasks:'home',notes:'subjects',exams:'subjects',search:'subjects',flashcards:'practice','study-ai':'practice',clips:'practice',mindmap:'practice',vocabulary:'practice',sounds:'focus',wellness:'focus',habits:'progress',challenges:'progress'})[page] || page;
+  const section = ({'subject-workspace':'subjects',tasks:'home',notes:'subjects',exams:'subjects',search:'subjects',flashcards:'practice','study-ai':'practice',clips:'practice',mindmap:'practice',vocabulary:'practice',sounds:'focus',wellness:'focus',habits:'progress',challenges:'progress'})[page] || page;
   document.querySelectorAll('.bottom-nav a').forEach(link => { const active = link.getAttribute('href') === `#${section}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   document.querySelectorAll('.nav-link').forEach(link => { const active = link.getAttribute('href') === `#${section}`; link.classList.toggle('active', active); if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
@@ -80,6 +80,8 @@ renderTasks(); renderTimer();
 
 // Subjects and chapters are personal to this device, just like notes and tasks.
 const defaultSubjects = ['Mathematics', 'Science', 'Social Science'].map((name, index) => ({ id: `default-${index}`, name, chapters: [] }));
+let subjectItems = storage.get('sf-subject-items', []);
+if (!Array.isArray(subjectItems)) subjectItems = [];
 let subjects = storage.get('sf-subjects', defaultSubjects);
 if (!Array.isArray(subjects)) subjects = defaultSubjects;
 function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
@@ -117,8 +119,10 @@ function renderSubjects(openId) {
     const input = document.createElement('input'); input.placeholder = 'Add a chapter...'; input.maxLength = 120; input.required = true; input.setAttribute('aria-label', `New chapter for ${subject.name}`);
     const add = document.createElement('button'); add.type = 'submit'; add.textContent = '＋'; add.setAttribute('aria-label', 'Add chapter');
     form.append(input, add); form.addEventListener('submit', event => { event.preventDefault(); const value = input.value.trim(); if (!value) return; subject.chapters.push({ id: `${Date.now()}-${Math.random()}`, name: value, done: false }); storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
-    body.append(chapters, form);
-    if (!subject.id.startsWith('default-')) { const removeSubject = document.createElement('button'); removeSubject.type = 'button'; removeSubject.className = 'remove-subject'; removeSubject.textContent = 'Remove subject'; removeSubject.addEventListener('click', () => { if (!window.confirm(`Remove ${subject.name} and its chapters?`)) return; subjects = subjects.filter(item => item.id !== subject.id); saveSubjects(); }); body.append(removeSubject); }
+    const openWorkspace = document.createElement('button'); openWorkspace.type = 'button'; openWorkspace.className = 'dark-button subject-open'; openWorkspace.textContent = 'Open subject workspace ↗';
+    openWorkspace.addEventListener('click', () => { setSubjectWorkspace(subject.id); location.hash = '#subject-workspace'; });
+    body.append(openWorkspace, chapters, form);
+    if (!subject.id.startsWith('default-')) { const removeSubject = document.createElement('button'); removeSubject.type = 'button'; removeSubject.className = 'remove-subject'; removeSubject.textContent = 'Remove subject'; removeSubject.addEventListener('click', () => { if (subjectItems.some(item => item.subjectId === subject.id)) { window.alert('This subject has workspace items. Remove those items first; nothing was deleted.'); return; } if (!window.confirm(`Remove ${subject.name} and its chapters?`)) return; subjects = subjects.filter(item => item.id !== subject.id); saveSubjects(); }); body.append(removeSubject); }
     card.append(summary, body); list.append(card);
   });
   $('#chapter-summary').textContent = `${completedCount} ${completedCount === 1 ? 'CHAPTER' : 'CHAPTERS'} COMPLETE`;
@@ -129,6 +133,94 @@ function renderSubjects(openId) {
 }
 $('#subject-form')?.addEventListener('submit', event => { event.preventDefault(); const input = $('#subject-input'); const name = input.value.trim(); if (!name) return; const id = `${Date.now()}-${Math.random()}`; subjects.push({ id, name, chapters: [] }); input.value = ''; storage.set('sf-subjects', subjects); renderSubjects(id); });
 renderSubjects();
+
+// Subject-specific items are separate from legacy global notes/cards; no old data is moved.
+let selectedSubjectId = null, selectedSubjectType = 'note', editingSubjectItem = null;
+const subjectTypeLabels = {note:'Note',pdf:'PDF link',quiz:'Quiz',flashcard:'Flashcard',exam:'Exam'};
+const subjectTypeHelp = {
+  note:['Title','Note text','Save a note for this subject.'],
+  pdf:['Title','HTTPS PDF link','Save a link to a PDF. Files and annotations are not uploaded or stored here.'],
+  quiz:['Question','Answer / explanation','Create one question and its answer.'],
+  flashcard:['Question','Answer','Create a subject-specific question and answer.'],
+  exam:['Exam name','Exam date (YYYY-MM-DD)','Save an exam date for this subject.']
+};
+function setSubjectWorkspace(id) {
+  const subject = subjects.find(item => item.id === id);
+  if (!subject) { location.hash = '#subjects'; return; }
+  selectedSubjectId = id;
+  try { sessionStorage.setItem('sf-active-subject', id); } catch {}
+  $('#subject-workspace-title').textContent = subject.name;
+  resetSubjectEditor(); renderSubjectWorkspace();
+}
+function resetSubjectEditor() {
+  editingSubjectItem = null; $('#subject-item-form').reset();
+  $('#subject-item-save').textContent = 'Add item ↗'; $('#subject-item-cancel').hidden = true;
+  $('#subject-item-status').textContent = '';
+}
+function updateSubjectHelp() {
+  const help = subjectTypeHelp[selectedSubjectType];
+  $('#subject-item-title-label').textContent = help[0]; $('#subject-item-content-label').textContent = help[1];
+  $('#subject-type-help').textContent = help[2];
+  const copyLabels = {note:'Copy general quick note',flashcard:'Copy general flashcards',exam:'Copy general exam'};
+  const copyButton = $('#subject-copy-general'); copyButton.hidden = !copyLabels[selectedSubjectType];
+  copyButton.textContent = copyLabels[selectedSubjectType] || '';
+  document.querySelectorAll('#subject-tabs button').forEach(btn => { const active = btn.dataset.type === selectedSubjectType; btn.classList.toggle('active',active); btn.setAttribute('aria-pressed',String(active)); });
+}
+function writeSubjectItems(next) {
+  try { localStorage.setItem('sf-subject-items', JSON.stringify(next)); subjectItems = next; return true; }
+  catch { $('#subject-item-status').textContent = 'Could not save on this device. Your existing items were not changed.'; return false; }
+}
+function renderSubjectWorkspace() {
+  updateSubjectHelp(); const area = $('#subject-items'); area.replaceChildren();
+  let items = subjectItems.filter(item => item.subjectId === selectedSubjectId && item.type === selectedSubjectType);
+  if ($('#subject-item-filter').value === 'favorites') items = items.filter(item => item.favorite);
+  const sort = $('#subject-item-sort').value;
+  items.sort((a,b) => sort === 'name' ? a.title.localeCompare(b.title) : sort === 'oldest' ? a.createdAt.localeCompare(b.createdAt) : b.updatedAt.localeCompare(a.updatedAt));
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'journey-note'; empty.textContent = 'No items here yet. Add one above.'; area.append(empty); return; }
+  items.forEach(item => {
+    const row = document.createElement('article'); row.className = 'toolkit-item subject-resource';
+    const title = document.createElement('strong'); title.textContent = item.title; row.append(title);
+    const meta = document.createElement('p'); meta.textContent = `${item.tag ? '#' + item.tag + ' · ' : ''}Updated ${item.updatedAt.slice(0,10)}`; row.append(meta);
+    if (item.type === 'pdf') {
+      try { const url = new URL(item.content); if (url.protocol !== 'https:') throw new Error('Unsafe URL'); const link = document.createElement('a'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.className = 'toolkit-link'; link.textContent = 'Open PDF link ↗'; row.append(link); }
+      catch { const error = document.createElement('p'); error.textContent = 'Invalid PDF link.'; row.append(error); }
+    } else if (item.type === 'quiz' || item.type === 'flashcard') {
+      const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Show answer'; const answer = document.createElement('p'); answer.textContent = item.content; details.append(summary,answer); row.append(details);
+    } else { const body = document.createElement('p'); body.textContent = item.content; row.append(body); }
+    const actions = document.createElement('div'); actions.className = 'subject-resource-actions';
+    const favorite = document.createElement('button'); favorite.type = 'button'; favorite.textContent = item.favorite ? '★ Favorite' : '☆ Favorite'; favorite.setAttribute('aria-pressed',String(item.favorite));
+    favorite.addEventListener('click', () => { const now = new Date().toISOString(); if (writeSubjectItems(subjectItems.map(current => current.id === item.id ? {...current, favorite:!current.favorite, updatedAt:now} : current))) renderSubjectWorkspace(); });
+    const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Edit'; edit.addEventListener('click', () => { editingSubjectItem = item.id; $('#subject-item-title').value = item.title; $('#subject-item-content').value = item.content; $('#subject-item-tag').value = item.tag; $('#subject-item-save').textContent = 'Save changes ↗'; $('#subject-item-cancel').hidden = false; $('#subject-item-title').focus(); });
+    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete'; remove.addEventListener('click', () => { if (window.confirm(`Delete “${item.title}”?`) && writeSubjectItems(subjectItems.filter(current => current.id !== item.id))) { if (editingSubjectItem === item.id) resetSubjectEditor(); renderSubjectWorkspace(); } });
+    actions.append(favorite,edit,remove); row.append(actions); area.append(row);
+  });
+}
+$('#subject-copy-general').addEventListener('click', () => {
+  if (!selectedSubjectId) return;
+  let source = [];
+  if (selectedSubjectType === 'note') { const note = $('#notes-input').value.trim(); if (note && note.length <= 12000) source = [{title:'Quick note',content:note}]; }
+  else if (selectedSubjectType === 'flashcard') source = flashcards.filter(card => typeof card.question === 'string' && card.question.trim() && card.question.length <= 180 && typeof card.answer === 'string' && card.answer.trim() && card.answer.length <= 12000).map(card => ({title:card.question.trim(),content:card.answer.trim()}));
+  else if (selectedSubjectType === 'exam' && exam && typeof exam.name === 'string' && typeof exam.date === 'string') source = [{title:exam.name,content:exam.date}];
+  if (!source.length) { $('#subject-item-status').textContent = 'No matching general items are available to copy.'; return; }
+  if (!window.confirm(`Copy ${source.length} ${source.length === 1 ? 'item' : 'items'} into this subject? Originals will stay where they are.`)) return;
+  const now = new Date().toISOString();
+  const additions = source.map((item,index) => ({id:`subject-copy-${Date.now()}-${index}-${Math.random()}`, subjectId:selectedSubjectId, type:selectedSubjectType, title:item.title, content:item.content, tag:'', favorite:false, createdAt:now, updatedAt:now}));
+  if (writeSubjectItems([...subjectItems,...additions])) { $('#subject-item-status').textContent = `Copied ${additions.length} ${additions.length === 1 ? 'item' : 'items'}. Originals were kept.`; renderSubjectWorkspace(); }
+});
+$('#subject-tabs').addEventListener('click', event => { const button = event.target.closest('button[data-type]'); if (!button || !subjectTypeLabels[button.dataset.type]) return; selectedSubjectType = button.dataset.type; resetSubjectEditor(); renderSubjectWorkspace(); });
+['subject-item-filter','subject-item-sort'].forEach(id => document.getElementById(id).addEventListener('change',renderSubjectWorkspace));
+$('#subject-item-cancel').addEventListener('click',resetSubjectEditor);
+$('#subject-item-form').addEventListener('submit', event => {
+  event.preventDefault(); const title = $('#subject-item-title').value.trim(), content = $('#subject-item-content').value.trim(), tag = $('#subject-item-tag').value.trim();
+  if (!selectedSubjectId || !title || !content || title.length > 180 || content.length > 12000 || tag.length > 50) { $('#subject-item-status').textContent = 'Please fill out the required fields.'; return; }
+  if (selectedSubjectType === 'pdf') { try { if (new URL(content).protocol !== 'https:') throw new Error('protocol'); } catch { $('#subject-item-status').textContent = 'Please use a valid HTTPS PDF link.'; return; } }
+  if (selectedSubjectType === 'exam' && (!/^\d{4}-\d{2}-\d{2}$/.test(content) || !Number.isFinite(Date.parse(content)) || new Date(content).toISOString().slice(0,10) !== content)) { $('#subject-item-status').textContent = 'Use YYYY-MM-DD for the exam date.'; return; }
+  const now = new Date().toISOString(); const original = subjectItems.find(item => item.id === editingSubjectItem && item.subjectId === selectedSubjectId && item.type === selectedSubjectType);
+  const item = {id:original?.id || `subject-${Date.now()}-${Math.random()}`,subjectId:selectedSubjectId,type:selectedSubjectType,title,content,tag,favorite:original?.favorite || false,createdAt:original?.createdAt || now,updatedAt:now};
+  const next = original ? subjectItems.map(current => current.id === original.id ? item : current) : [...subjectItems,item];
+  if (writeSubjectItems(next)) { resetSubjectEditor(); $('#subject-item-status').textContent = 'Saved on this device.'; renderSubjectWorkspace(); }
+});
+try { const savedSubject = sessionStorage.getItem('sf-active-subject'); if (savedSubject && subjects.some(subject => subject.id === savedSubject)) setSubjectWorkspace(savedSubject); else if (location.hash === '#subject-workspace') location.hash = '#subjects'; } catch { if (location.hash === '#subject-workspace') location.hash = '#subjects'; }
 
 // Increase this version when a future web update should be announced.
 const APP_UPDATE_VERSION = '2026-12-15-private-backup';
@@ -222,19 +314,34 @@ function renderPractice() {
 }
 function renderClips() { const list = $('#clip-list'); if (!list) return; list.replaceChildren(); clips.forEach(clip => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = clip.title; const content = document.createElement('p'); content.textContent = clip.content; const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove clip'; remove.addEventListener('click', () => { clips = clips.filter(c => c.id !== clip.id); storage.set('sf-clips', clips); renderClips(); }); item.append(title, content, remove); list.append(item); }); }
 $('#clip-form')?.addEventListener('submit', event => { event.preventDefault(); const title = $('#clip-title').value.trim(), content = $('#clip-content').value.trim(); if (!title || !content) return; clips.push({id: `${Date.now()}-${Math.random()}`, title, content}); storage.set('sf-clips', clips); event.target.reset(); renderClips(); });
+function refreshSearchSubjects() {
+  const select = $('#search-subject'), previous = select.value; select.replaceChildren();
+  [['all','All subjects'],['general','General / unassigned'],...subjects.map(subject => [subject.id,subject.name])].forEach(([value,label]) => { const option = document.createElement('option'); option.value = value; option.textContent = label; select.append(option); });
+  if ([...select.options].some(option => option.value === previous)) select.value = previous;
+}
 function runStudySearch() {
-  const query = $('#search-query').value.trim().toLocaleLowerCase();
-  const type = $('#search-type').value, sort = $('#search-sort').value;
-  const entries = [{type:'Note', text: $('#notes-input').value}, {type:'Formatted note', text: $('#rich-note')?.innerText || ''}, ...tasks.map(item => ({type:'Task', text:item.text})), ...subjects.flatMap(subject => [{type:'Subject',text:subject.name}, ...subject.chapters.map(chapter => ({type:'Chapter',text:`${subject.name}: ${chapter.name}`}))]), ...flashcards.map(card => ({type:'Flashcard',text:`${card.question} — ${card.answer}`})), ...clips.map(clip => ({type:'Study clip',text:`${clip.title}: ${clip.content}`}))];
-  const matches = entries.filter(item => item.text && (!query || item.text.toLocaleLowerCase().includes(query)) && (type === 'all' || item.type === type));
+  const query = $('#search-query').value.trim().toLocaleLowerCase(), type = $('#search-type').value, sort = $('#search-sort').value;
+  const subject = $('#search-subject').value, tag = $('#search-tag').value.trim().toLocaleLowerCase(), from = $('#search-from').value, to = $('#search-to').value, favorites = $('#search-favorites').value === 'favorites';
+  const subjectNames = new Map(subjects.map(item => [item.id,item.name]));
+  const entries = [
+    {type:'Note',text:$('#notes-input').value,route:'notes',favorite:storage.get('sf-note-pinned',false) === true},
+    {type:'Formatted note',text:$('#rich-note')?.innerText || '',route:'notes'},
+    ...tasks.map(item => ({type:'Task',text:item.text,route:'tasks',tags:item.tags || [],favorite:!!item.pinned})),
+    ...subjects.flatMap(subject => [{type:'Subject',text:subject.name,route:'subjects',subjectId:subject.id}, ...subject.chapters.map(chapter => ({type:'Chapter',text:`${subject.name}: ${chapter.name}`,route:'subjects',subjectId:subject.id}))]),
+    ...flashcards.map(card => ({type:'Flashcard',text:`${card.question} — ${card.answer}`,route:'flashcards'})),
+    ...clips.map(clip => ({type:'Study clip',text:`${clip.title}: ${clip.content}`,route:'clips'})),
+    ...subjectItems.filter(item => subjectNames.has(item.subjectId)).map(item => ({type:subjectTypeLabels[item.type],text:`${item.title} — ${item.content}`,route:'subject-workspace',subjectId:item.subjectId,itemType:item.type,tags:item.tag ? [item.tag] : [],favorite:item.favorite,date:item.updatedAt}))
+  ];
+  const matches = entries.filter(item => item.text && (!query || item.text.toLocaleLowerCase().includes(query)) && (type === 'all' || item.type === type) && (subject === 'all' || (subject === 'general' ? !item.subjectId : item.subjectId === subject)) && (!tag || (item.tags || []).some(value => value.toLocaleLowerCase().includes(tag))) && (!favorites || item.favorite) && (!from || (item.date && item.date.slice(0,10) >= from)) && (!to || (item.date && item.date.slice(0,10) <= to)));
   if (sort === 'name') matches.sort((a,b) => a.text.localeCompare(b.text));
+  if (sort === 'recent' || sort === 'oldest') matches.sort((a,b) => { if (!a.date) return b.date ? 1 : 0; if (!b.date) return -1; return sort === 'recent' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date); });
   const results = $('#search-results'); results.replaceChildren();
   if (!matches.length) { const p = document.createElement('p'); p.className = 'journey-note'; p.textContent = 'No matches found.'; results.append(p); }
-  const routes = {'Note':'notes','Formatted note':'notes','Task':'tasks','Subject':'subjects','Chapter':'subjects','Flashcard':'flashcards','Study clip':'clips'};
-  matches.slice(0, 30).forEach(match => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = match.type; const text = document.createElement('p'); text.textContent = match.text.length > 250 ? `${match.text.slice(0, 250)}…` : match.text; const open = document.createElement('a'); open.className = 'toolkit-link'; open.href = `#${routes[match.type]}`; open.textContent = 'Open ↗'; item.append(title, text, open); results.append(item); });
+  matches.slice(0, 30).forEach(match => { const item = document.createElement('div'); item.className = 'toolkit-item'; const title = document.createElement('strong'); title.textContent = `${match.type}${match.subjectId ? ' · ' + (subjectNames.get(match.subjectId) || '') : ''}${match.favorite ? ' ★' : ''}`; const text = document.createElement('p'); text.textContent = match.text.length > 250 ? `${match.text.slice(0, 250)}…` : match.text; const open = document.createElement('a'); open.className = 'toolkit-link'; open.href = `#${match.route}`; open.textContent = 'Open ↗'; if (match.route === 'subject-workspace') open.addEventListener('click', () => { selectedSubjectType = match.itemType; setSubjectWorkspace(match.subjectId); }); item.append(title, text, open); results.append(item); });
 }
 $('#search-form')?.addEventListener('submit', event => { event.preventDefault(); runStudySearch(); });
-['search-type','search-sort'].forEach(id => document.getElementById(id)?.addEventListener('change', runStudySearch));
+['search-type','search-sort','search-subject','search-tag','search-from','search-to','search-favorites'].forEach(id => document.getElementById(id)?.addEventListener(id === 'search-tag' ? 'input' : 'change', runStudySearch));
+refreshSearchSubjects(); window.addEventListener('hashchange', () => { if (location.hash === '#search') refreshSearchSubjects(); });
 renderCards(); renderPractice(); renderClips();
 
 let mindmap = storage.get('sf-mindmap', {root:'', nodes:[]});
@@ -297,13 +404,13 @@ $('#home-quick-add')?.addEventListener('click', () => { if (quickMenu.hidden) qu
 quickToggle?.addEventListener('click', () => { const opening = quickMenu.hidden; quickMenu.hidden = !opening; quickToggle.setAttribute('aria-expanded', String(opening)); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && quickMenu && !quickMenu.hidden) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); quickToggle.focus(); } });
 document.addEventListener('click', event => { if (quickMenu && !quickMenu.hidden && !event.target.closest('.quick-actions') && !event.target.closest('#home-quick-add')) { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); } });
-quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : target === '#study-ai' ? $('#ai-input') : $('#notes-input'); field?.focus(); }, 50); }));
+quickMenu?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => { quickMenu.hidden = true; quickToggle.setAttribute('aria-expanded', 'false'); const target = link.getAttribute('href'); if (target === '#study-ai') $('#ai-action').value = 'quiz'; setTimeout(() => { const field = target === '#tasks' ? $('#task-input') : target === '#flashcards' ? $('#card-question') : target === '#study-ai' ? $('#ai-input') : $('#notes-input'); field?.focus(); }, 50); }));
 const tour = [
   ['Welcome to Super Fortnight', 'Your cozy place for studying, planning and making progress.'],
   ['Find your way around', 'Use the bottom tabs for the main pages and the workspace menu for every tool.'],
   ['Plan your day', 'Add tasks, pin important ones, and track exams and your study habits.'],
   ['Practise your way', 'Create flashcards, try practice questions and keep your notes close.'],
-  ['Make it yours', 'Open your profile to set your name and choose a light or dark appearance.']
+  ['Make it yours', 'Open Settings to set your name and choose a light or dark appearance.']
 ];
 let tourIndex = 0; const tourOverlay = $('#tour-overlay');
 function renderTour() { $('#tour-step-label').textContent = `GETTING STARTED · ${tourIndex + 1} / ${tour.length}`; $('#tour-title').textContent = tour[tourIndex][0]; $('#tour-description').textContent = tour[tourIndex][1]; $('#tour-next').textContent = tourIndex === tour.length - 1 ? 'Let’s go ↗' : 'Next ↗'; }
@@ -357,7 +464,7 @@ if (richEditor) {
 }
 
 // Explicit allow-list: never exports authentication tokens, provider keys, or arbitrary storage.
-const backupKeys = ['sf-tasks','sf-sessions','sf-notes','sf-note-pinned','sf-rich-note','sf-subjects','sf-exam','sf-habit-days','sf-flashcards','sf-clips','sf-mindmap','sf-vocabulary','sf-profile','sf-challenge','sf-theme'];
+const backupKeys = ['sf-tasks','sf-sessions','sf-notes','sf-note-pinned','sf-rich-note','sf-subjects','sf-exam','sf-habit-days','sf-flashcards','sf-clips','sf-mindmap','sf-vocabulary','sf-profile','sf-challenge','sf-theme','sf-subject-items'];
 function isBackupValueValid(key, value) {
   const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const text = v => typeof v === 'string' && v.length <= 12000;
@@ -366,6 +473,7 @@ function isBackupValueValid(key, value) {
   const list = (v, check) => Array.isArray(v) && v.length <= 3000 && v.every(check);
   const chapter = c => obj(c) && text(c.id) && text(c.name) && bool(c.done);
   switch (key) {
+    case 'sf-subject-items': return list(value, v => obj(v) && text(v.id) && text(v.subjectId) && ['note','pdf','quiz','flashcard','exam'].includes(v.type) && text(v.title) && text(v.content) && text(v.tag) && bool(v.favorite) && text(v.createdAt) && text(v.updatedAt));
     case 'sf-notes': case 'sf-rich-note': return typeof value === 'string' && value.length <= 250000;
     case 'sf-theme': return value === 'light' || value === 'dark';
     case 'sf-note-pinned': return bool(value);
@@ -393,11 +501,11 @@ $('#backup-create')?.addEventListener('click', () => {
 });
 $('#backup-restore')?.addEventListener('click', () => {
   const field = $('#backup-data'); let backup;
-  try { if (field.value.length > 1000000) throw new Error('too large'); backup = JSON.parse(field.value); if (!backup || backup.format !== 'super-fortnight-backup' || backup.version !== 1 || !backup.data || typeof backup.data !== 'object' || Array.isArray(backup.data)) throw new Error('invalid'); const keys = Object.keys(backup.data); if (!keys.length || keys.some(key => !backupKeys.includes(key) || !isBackupValueValid(key,backup.data[key]))) throw new Error('invalid data'); }
+  try { if (field.value.length > 10000000) throw new Error('too large'); backup = JSON.parse(field.value); if (!backup || backup.format !== 'super-fortnight-backup' || backup.version !== 1 || !backup.data || typeof backup.data !== 'object' || Array.isArray(backup.data)) throw new Error('invalid'); const keys = Object.keys(backup.data); if (!keys.length || keys.some(key => !backupKeys.includes(key) || !isBackupValueValid(key,backup.data[key]))) throw new Error('invalid data'); }
   catch { $('#backup-status').textContent = 'That backup is invalid or unsupported. Nothing was changed.'; return; }
   if (!window.confirm('Restore this backup? It replaces your existing tasks, notes and other saved study data on this device.')) return;
   const old = new Map();
-  try { backupKeys.forEach(key => old.set(key,localStorage.getItem(key))); backupKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(backup.data,key)) localStorage.setItem(key,JSON.stringify(backup.data[key])); else localStorage.removeItem(key); }); window.location.reload(); }
+  try { backupKeys.forEach(key => old.set(key,localStorage.getItem(key))); backupKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(backup.data,key)) localStorage.setItem(key,JSON.stringify(backup.data[key])); else if (key !== 'sf-subject-items') localStorage.removeItem(key); }); window.location.reload(); }
   catch { old.forEach((value,key) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value); } catch {} }); $('#backup-status').textContent = 'Restore failed. The app tried to keep your previous data.'; }
 });
 

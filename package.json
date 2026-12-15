@@ -1,0 +1,6 @@
+{
+  "name": "super-fortnight-tests",
+  "private": true,
+  "scripts": { "test": "node --test tools/organization.test.cjs" },
+  "devDependencies": { "jsdom": "^26.1.0" }
+}

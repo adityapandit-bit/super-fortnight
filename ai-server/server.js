@@ -22,13 +22,18 @@ export function createHandler({authenticate, generate, now = Date.now}) {
     try { const result=await generate(data.action,data.text.trim()); return send(res,200,{result},origin); } catch { return send(res,502,{error:'AI service unavailable. Try again later.'},origin); }
   };
 }
+export function isOwner(payload, {subject, email}) {
+  if (!payload || !payload.sub) return false;
+  if (subject) return payload.sub === subject;
+  return !!email && payload.email_verified === true && typeof payload.email === 'string' && payload.email.toLowerCase() === email.toLowerCase();
+}
 export function createProductionHandler(env=process.env) {
-  const {GOOGLE_CLOUD_PROJECT,GOOGLE_OAUTH_CLIENT_ID,ALLOWED_GOOGLE_SUBJECT}=env;
-  if (!GOOGLE_CLOUD_PROJECT || !GOOGLE_OAUTH_CLIENT_ID || !ALLOWED_GOOGLE_SUBJECT) throw new Error('Missing required configuration.');
+  const {GOOGLE_CLOUD_PROJECT,GOOGLE_OAUTH_CLIENT_ID,ALLOWED_GOOGLE_SUBJECT,ALLOWED_GOOGLE_EMAIL}=env;
+  if (!GOOGLE_CLOUD_PROJECT || !GOOGLE_OAUTH_CLIENT_ID || (!ALLOWED_GOOGLE_SUBJECT && !ALLOWED_GOOGLE_EMAIL)) throw new Error('Missing required configuration.');
   const location=env.GOOGLE_CLOUD_LOCATION||'us-central1', model=env.VERTEX_MODEL||'gemini-2.5-flash';
   if (!/^[a-z0-9-]+$/.test(GOOGLE_CLOUD_PROJECT) || !/^[a-z0-9-]+$/.test(location) || !/^[a-z0-9.-]+$/.test(model)) throw new Error('Invalid project, location or model.');
   const verifier=new OAuth2Client(), auth=new GoogleAuth({scopes:['https://www.googleapis.com/auth/cloud-platform']});
-  const authenticate=async token => { const ticket=await verifier.verifyIdToken({idToken:token,audience:GOOGLE_OAUTH_CLIENT_ID}); const payload=ticket.getPayload(); return payload?.sub===ALLOWED_GOOGLE_SUBJECT ? payload.sub : null; };
+  const authenticate=async token => { const ticket=await verifier.verifyIdToken({idToken:token,audience:GOOGLE_OAUTH_CLIENT_ID}); const payload=ticket.getPayload(); return isOwner(payload, {subject:ALLOWED_GOOGLE_SUBJECT, email:ALLOWED_GOOGLE_EMAIL}) ? payload.sub : null; };
   const generate=async (action,text) => { const instruction={summary:'Summarize the supplied study text clearly. State uncertainty rather than inventing information.',flashcards:'Create editable study flashcards from the supplied text. Return a JSON array with question and answer fields. Do not invent facts.',quiz:'Create a short practice quiz from the supplied text. Return a JSON array with question, options, answer and explanation fields. Do not invent facts.'}[action]; const client=await auth.getClient(); const response=await client.request({url:`https://${location}-aiplatform.googleapis.com/v1/projects/${GOOGLE_CLOUD_PROJECT}/locations/${location}/publishers/google/models/${model}:generateContent`,method:'POST',data:{systemInstruction:{parts:[{text:instruction}]},contents:[{role:'user',parts:[{text}]}],generationConfig:{maxOutputTokens:2048,temperature:0.3}},timeout:30000}); const parts=response.data?.candidates?.[0]?.content?.parts; const result=Array.isArray(parts)?parts.map(part=>part.text||'').join('').trim():''; if (!result) throw new Error('Empty model response'); return result; };
   return createHandler({authenticate,generate});
 }

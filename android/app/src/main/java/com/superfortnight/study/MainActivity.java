@@ -5,6 +5,16 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import android.util.AtomicFile;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -31,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
+    private static final String GOOGLE_WEB_CLIENT_ID = "691074858111-tfv5kqukhjkkg0gl00m6a8u57crk1svl.apps.googleusercontent.com";
     private static final String APP_HOST = "study.superfortnight.local";
     private static final String UPDATE_HOST = "adityapandit-bit.github.io";
     private static final String UPDATE_ROOT = "https://" + UPDATE_HOST + "/super-fortnight/";
@@ -59,6 +70,7 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
         webView.addJavascriptInterface(new Object() {
             @JavascriptInterface public void checkForUpdates() { checkUpdates(true); }
+            @JavascriptInterface public void prepareGoogleSignIn() { runOnUiThread(() -> prepareGoogleSignIn()); }
         }, "StudyUpdater");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -82,6 +94,33 @@ public class MainActivity extends Activity {
         setContentView(webView);
         webView.loadUrl("https://" + APP_HOST + "/index.html");
         checkUpdates(false);
+    }
+
+    // Preparation only: a token is never exposed to JavaScript or treated as verified locally.
+    // The authenticated backend connection is not yet deployed.
+    private void prepareGoogleSignIn() {
+        try {
+            GetGoogleIdOption option = new GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(GOOGLE_WEB_CLIENT_ID).build();
+            GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
+            CredentialManager.create(this).getCredentialAsync(this, request, new CancellationSignal(),
+                command -> runOnUiThread(command), new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override public void onResult(GetCredentialResponse response) {
+                        Credential credential = response.getCredential();
+                        if (!(credential instanceof CustomCredential) || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                            Toast.makeText(MainActivity.this, "Google sign-in was not completed.", Toast.LENGTH_LONG).show(); return;
+                        }
+                        try {
+                            GoogleIdTokenCredential token = GoogleIdTokenCredential.createFrom(credential.getData());
+                            if (token.getIdToken().isEmpty()) throw new IllegalStateException("Empty credential");
+                            // Discard the credential until a private backend is configured.
+                            Toast.makeText(MainActivity.this, "Account selected. AI setup is not finished yet.", Toast.LENGTH_LONG).show();
+                        } catch (Exception ignored) { Toast.makeText(MainActivity.this, "Google sign-in could not be completed.", Toast.LENGTH_LONG).show(); }
+                    }
+                    @Override public void onError(GetCredentialException error) { Toast.makeText(MainActivity.this, "Google sign-in was cancelled or unavailable.", Toast.LENGTH_LONG).show(); }
+                });
+        } catch (Exception ignored) { Toast.makeText(this, "Google sign-in is unavailable on this device.", Toast.LENGTH_LONG).show(); }
     }
 
     @Override protected void onResume() {

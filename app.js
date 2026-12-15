@@ -470,12 +470,13 @@ window.addEventListener('study-ai-result', event => {
   $('#ai-submit').disabled = false;
   if (event.detail && event.detail.ok && typeof event.detail.text === 'string') {
     const raw = event.detail.text; let result = raw;
+    $('#ai-result-details').open = activeAiAction !== 'quiz';
     if (activeAiAction === 'quiz') {
       const quiz = aiQuizItems(raw);
       if (quiz) {
         showAiQuiz(quiz);
         result = quiz.map((q, i) => `${i + 1}. ${q.question}\n${q.options.join('\n')}\nAnswer: ${q.answer}${q.explanation ? `\nExplanation: ${q.explanation}` : ''}`).join('\n\n');
-      } else { $('#ai-status').textContent = 'Could not format this quiz. The original result is shown below; please try again.'; $('#ai-output').value = raw; return; }
+      } else { $('#ai-result-details').open = true; $('#ai-status').textContent = 'Could not format this quiz. The original result is shown below; please try again.'; $('#ai-output').value = raw; return; }
     } else if (activeAiAction === 'flashcards') result = formatAiCards(raw) || raw;
     $('#ai-output').value = result; $('#ai-status').textContent = 'Done. Review the result for mistakes.';
   } else $('#ai-status').textContent = event.detail?.text || 'AI request failed.';

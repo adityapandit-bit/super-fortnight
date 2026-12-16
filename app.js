@@ -89,6 +89,71 @@ let subjectItems = storage.get('sf-subject-items', []);
 if (!Array.isArray(subjectItems)) subjectItems = [];
 let subjects = storage.get('sf-subjects', defaultSubjects);
 if (!Array.isArray(subjects)) subjects = defaultSubjects;
+// Class 10 pre-board syllabus transcribed from the supplied five-page PDF.
+// It is opt-in so existing personal subjects and progress are never replaced.
+const preboardSyllabus = [
+  {name:'English',aliases:['english'],chapters:[
+    'Reading: Reading Comprehension',
+    'Grammar: Determiners','Grammar: Modals','Grammar: Subject Verb Agreement','Grammar: Clauses','Grammar: Tenses','Grammar: Reported Speech',
+    'Grammar formats: Gap Filling, Editing/Omission, Sentence Transformation or Sentence Reordering',
+    'Writing: Application Writing','Writing: Formal Letters — Editor, Inquiry, Placing an Order and Complaint','Writing: Factual Description (Place/Person/Object)','Writing: Article Writing',
+    'Literature: Two Gentlemen of Verona','Literature: Mrs. Packletide’s Tiger','Literature: The Letter','Literature: A Shady Plot','Literature: Patol Babu, Film Star','Literature: Virtually True',
+    'Drama: The Dear Departed','Drama: Julius Caeser','Poem: The Frog and the Nightingale','Poem: Not Marbles Nor the Gilded Monuments','Poem: Ozymandias','Poem: The Rime of Ancient Mariner Part I and Part II','Poem: Snake','MCB Units 1 to 6'
+  ]},
+  {name:'Hindi',aliases:['hindi','हिंदी','हिन्दी'],chapters:[
+    'अपठित: अपठित गद्यांश','स्पर्श (गद्य): बड़े भाई साहब','स्पर्श (गद्य): डायरी की एक पन्ना','स्पर्श (गद्य): तताँरा वामीरो कथा','स्पर्श (गद्य): तीसरी कसम के शिल्पकार शैलेन्द्र','स्पर्श (गद्य): अब कहाँ दूसरे के दुख से दुखी होने वाले','स्पर्श (गद्य): पतझर में टूटी पत्तियाँ','स्पर्श (गद्य): कारतूस',
+    'स्पर्श (पद्य): साखी-कबीर','स्पर्श (पद्य): पद-मीरा','स्पर्श (पद्य): मनुष्यता','स्पर्श (पद्य): पर्वत प्रदेश में पावस','स्पर्श (पद्य): तोप','स्पर्श (पद्य): कर चले हम फ़िदा','स्पर्श (पद्य): आत्मत्राण',
+    'संचयन भाग 2: हरिहर काका','संचयन भाग 2: सपनों के-से दिन','संचयन भाग 2: टोपी शुक्ला',
+    'व्याकरण: पदबंध','व्याकरण: रचना के आधार पर वाक्य रूपांतरण','व्याकरण: समास','व्याकरण: मुहावरे',
+    'लेखन: अनुच्छेद लेखन','लेखन: औपचारिक पत्र लेखन','लेखन: सूचना लेखन','लेखन: विज्ञापन लेखन','लेखन: लघुकथा लेखन/ई-मेल लेखन'
+  ]},
+  {name:'Mathematics',aliases:['mathematics','maths','math'],chapters:['Complete syllabus as per CBSE (individual chapters not listed in the PDF)']},
+  {name:'Sanskrit',aliases:['sanskrit','संस्कृत'],chapters:[
+    'अपठितावबोधनम्','व्याकरण: सन्धिः — स्वर, व्यञ्जन और विसर्ग','व्याकरण: समासः — अव्ययीभाव, द्वन्द्व, तत्पुरुष, बहुव्रीहि, कर्मधारय',
+    'व्याकरण: प्रत्ययाः — तल्, त्व, ठक्, टाप्, मतुप्, ङीप्, तव्यत्, अनीयर्, क्त, क्तवतु','व्याकरण: वाच्यपरिवर्तनम् (केवलं लट्लकारे)','व्याकरण: समयलेखनम्','व्याकरण: अव्ययाः','व्याकरण: अशुद्धि-संशोधनम्',
+    'पाठ 1: शुचिपर्यावरणम्','पाठ 2: बुद्धिर्बलवती सदा','पाठ 4: शिशुलालनम्','पाठ 5: जननी तुल्यवत्सला','पाठ 6: सुभाषितानि','पाठ 7: सौहार्दं प्रकृतेः शोभा','पाठ 8: विचित्रः साक्षी','पाठ 9: सूक्तयः','पाठ 12: अन्योक्तयः',
+    'रचनात्मक कार्य: औपचारिकम् अथवा अनौपचारिकम् पत्रम्','रचनात्मक कार्य: चित्रवर्णनम् अथवा अनुच्छेदलेखनम्','रचनात्मक कार्य: संस्कृत-भाषायाम् अनुवादः'
+  ]},
+  {name:'Science',aliases:['science'],chapters:[
+    'Chemistry: Chemical Reaction and Equations','Chemistry: Acid, Bases and Salt','Chemistry: Metal and Non Metals','Chemistry: Carbon and its Compounds',
+    'Biology: Life Processes','Biology: Control and Coordination','Biology: How do Organisms Reproduce?','Biology: Heredity','Biology: Our Environment',
+    'Physics: Light','Physics: Human Eye and Colourful World','Physics: Electricity','Physics: Magnetic Effects of Electric Current'
+  ]},
+  {name:'Social Science',aliases:['social science','social studies','sst'],chapters:[
+    'History: The Rise of Nationalism in Europe','History: Nationalism in India','History: The Making of a Global World (subtopics 1 to 1.3 only)','History: Print Culture and the Modern World',
+    'Geography: Resources','Geography: Forest and Wildlife','Geography: Water Resources','Geography: Agriculture','Geography: Minerals and Energy Resources','Geography: Manufacturing Industries','Geography: Lifelines of Economy (map only)',
+    'Political Science: Power Sharing','Political Science: Federalism','Political Science: Gender, Religion and Caste','Political Science: Political Parties','Political Science: Outcomes of Democracy',
+    'Economics: Development','Economics: Sectors of Indian Economy','Economics: Money and Credit','Economics: Globalisation and the Indian Economy (what is globalisation; factors enabled globalisation)'
+  ]},
+  {name:'Artificial Intelligence',aliases:['artificial intelligence','ai'],chapters:[
+    'Complete syllabus as per CBSE (as stated in the PDF)',
+    'Part A Unit 1: Communication Skills-II','Part A Unit 2: Self-Management Skills-II','Part A Unit 3: ICT Skills-II','Part A Unit 4: Entrepreneurial Skills-II','Part A Unit 5: Green Skills-II',
+    'Part B Unit 1: Revisiting AI Project Cycle & Ethical Frameworks for AI','Part B Unit 2: Advanced Concepts of Modeling in AI','Part B Unit 3: Evaluating Models','Part B Unit 5: Computer Vision','Part B Unit 6: Natural Language Processing'
+  ]},
+  {name:'PAT',aliases:['pat'],chapters:[
+    'Part A Unit 1: Communication Skills-II','Part A Unit 2: Self-Management Skills-II','Part A Unit 3: ICT Skills-II','Part A Unit 4: Entrepreneurial Skills-II','Part A Unit 5: Green Skills-II',
+    'Part B Unit 1: Roles & Responsibilities of Early Years Physical Activity Facilitator','Part B Unit 2: Assessment and Evaluation of Students','Part B Unit 3: Free-Play','Part B Unit 4: Monitoring and Inventory Management'
+  ]}
+];
+function normalizeSyllabusChapter(value) {
+  return String(value || '').normalize('NFC').toLocaleLowerCase().replace(/^(?:chemistry|biology|physics|history|geography|political science|economics|literature|drama|poem|reading|writing|grammar)\s*:\s*/,'').replace(/^(?:chapter|unit)\s*\d+\s*[-.:]?\s*/,'').replace(/\s+/g,' ').trim();
+}
+$('#import-preboard')?.addEventListener('click', () => {
+  if (!window.confirm('Add the Class 10 pre-board syllabus to your subjects? Existing chapters and progress will be kept.')) return;
+  const next = subjects.map(subject => ({...subject, chapters:Array.isArray(subject.chapters) ? subject.chapters.map(chapter => ({...chapter})) : []}));
+  let addedSubjects = 0, addedChapters = 0;
+  preboardSyllabus.forEach((entry, subjectIndex) => {
+    let subject = next.find(item => typeof item.name === 'string' && entry.aliases.includes(item.name.normalize('NFC').trim().toLocaleLowerCase()));
+    if (!subject) { subject = {id:`preboard-${Date.now()}-${subjectIndex}-${Math.random()}`,name:entry.name,chapters:[]}; next.push(subject); addedSubjects++; }
+    const seen = new Set(subject.chapters.map(chapter => normalizeSyllabusChapter(chapter.name)));
+    entry.chapters.forEach((name,chapterIndex) => {
+      const normalized = normalizeSyllabusChapter(name); if (seen.has(normalized)) return;
+      subject.chapters.push({id:`preboard-${Date.now()}-${subjectIndex}-${chapterIndex}-${Math.random()}`,name,done:false}); seen.add(normalized); addedChapters++;
+    });
+  });
+  try { localStorage.setItem('sf-subjects',JSON.stringify(next)); subjects = next; renderSubjects(); $('#import-preboard-status').textContent = `Added ${addedChapters} syllabus entries across ${addedSubjects} new subjects. Existing work was kept. Maths is listed as the complete CBSE syllabus in the PDF.`; }
+  catch { $('#import-preboard-status').textContent = 'Could not save the syllabus on this device. Existing subjects were not changed.'; }
+});
 function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
 function renderSubjects(openId) {
   const list = $('#subject-list');

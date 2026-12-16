@@ -128,10 +128,10 @@ test('web AI requires sign-in and native bridge remains available', () => {
 test('pre-board syllabus adds every PDF subject without overwriting or duplicating progress', () => {
   const existing=[{id:'s1',name:'Science',chapters:[{id:'c1',name:'Life Processes',done:true}]},{id:'m1',name:'Maths',chapters:[{id:'mchapter',name:'My maths chapter',done:true}]}];
   const a=app({'sf-subjects':existing,'sf-subject-items':[{id:'n1',subjectId:'s1',type:'note',title:'My note',content:'My work',tag:'',favorite:false,createdAt:'2026-01-01',updatedAt:'2026-01-01'}]}),{w,q,click,page}=a;
-  page('subjects'); click('#import-preboard'); let result=JSON.parse(w.localStorage.getItem('sf-subjects'));
+  page('subjects'); w.confirm=()=>false; click('#import-preboard'); let result=JSON.parse(w.localStorage.getItem('sf-subjects'));
   assert.deepEqual(result.map(s=>s.name).sort(),['Artificial Intelligence','English','Hindi','Maths','PAT','Sanskrit','Science','Social Science'].sort());
   const science=result.find(s=>s.name==='Science'); assert.deepEqual(science.chapters.find(c=>c.id==='c1'),existing[0].chapters[0]); assert.equal(science.chapters.filter(c=>c.name.toLowerCase().includes('life processes')).length,1);
   assert(result.find(s=>s.name==='Maths').chapters.some(c=>c.name.includes('individual chapters not listed'))); assert.equal(JSON.parse(w.localStorage.getItem('sf-subject-items'))[0].content,'My work');
   assert(result.flatMap(s=>s.chapters).every(chapter=>chapter.name.length <= 120)); assert.match(q('#import-preboard-status').textContent,/Existing work was kept/);
-  const before=JSON.stringify(result); click('#import-preboard'); result=JSON.parse(w.localStorage.getItem('sf-subjects')); assert.equal(JSON.stringify(result),before); assert.match(q('#import-preboard-status').textContent,/Added 0 syllabus entries/); a.dom.window.close();
+  const before=JSON.stringify(result); click('#import-preboard'); result=JSON.parse(w.localStorage.getItem('sf-subjects')); assert.equal(JSON.stringify(result),before); assert.match(q('#import-preboard-status').textContent,/already added/); a.dom.window.close();
 });

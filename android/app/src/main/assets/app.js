@@ -139,21 +139,26 @@ function normalizeSyllabusChapter(value) {
   return String(value || '').normalize('NFC').toLocaleLowerCase().replace(/^(?:chemistry|biology|physics|history|geography|political science|economics|literature|drama|poem|reading|writing|grammar)\s*:\s*/,'').replace(/^(?:chapter|unit)\s*\d+\s*[-.:]?\s*/,'').replace(/\s+/g,' ').trim();
 }
 $('#import-preboard')?.addEventListener('click', () => {
-  if (!window.confirm('Add the Class 10 pre-board syllabus to your subjects? Existing chapters and progress will be kept.')) return;
-  const next = subjects.map(subject => ({...subject, chapters:Array.isArray(subject.chapters) ? subject.chapters.map(chapter => ({...chapter})) : []}));
-  let addedSubjects = 0, addedChapters = 0;
-  preboardSyllabus.forEach((entry, subjectIndex) => {
-    let subject = next.find(item => typeof item.name === 'string' && entry.aliases.includes(item.name.normalize('NFC').trim().toLocaleLowerCase()));
-    if (!subject) { subject = {id:`preboard-${Date.now()}-${subjectIndex}-${Math.random()}`,name:entry.name,chapters:[]}; next.push(subject); addedSubjects++; }
-    const seen = new Set(subject.chapters.map(chapter => normalizeSyllabusChapter(chapter.name)));
-    entry.chapters.forEach((name,chapterIndex) => {
-      const normalized = normalizeSyllabusChapter(name); if (seen.has(normalized)) return;
-      subject.chapters.push({id:`preboard-${Date.now()}-${subjectIndex}-${chapterIndex}-${Math.random()}`,name,done:false}); seen.add(normalized); addedChapters++;
+  const status = $('#import-preboard-status');
+  status.textContent = 'Adding syllabus…';
+  try {
+    const next = subjects.map(subject => ({...subject, chapters:Array.isArray(subject.chapters) ? subject.chapters.map(chapter => ({...chapter})) : []}));
+    let addedSubjects = 0, addedChapters = 0;
+    preboardSyllabus.forEach((entry, subjectIndex) => {
+      let subject = next.find(item => typeof item.name === 'string' && entry.aliases.includes(item.name.normalize('NFC').trim().toLocaleLowerCase()));
+      if (!subject) { subject = {id:`preboard-${Date.now()}-${subjectIndex}-${Math.random()}`,name:entry.name,chapters:[]}; next.push(subject); addedSubjects++; }
+      const seen = new Set(subject.chapters.map(chapter => normalizeSyllabusChapter(chapter.name)));
+      entry.chapters.forEach((name,chapterIndex) => {
+        const normalized = normalizeSyllabusChapter(name); if (seen.has(normalized)) return;
+        subject.chapters.push({id:`preboard-${Date.now()}-${subjectIndex}-${chapterIndex}-${Math.random()}`,name,done:false}); seen.add(normalized); addedChapters++;
+      });
     });
-  });
-  try { localStorage.setItem('sf-subjects',JSON.stringify(next)); subjects = next; renderSubjects(); $('#import-preboard-status').textContent = `Added ${addedChapters} syllabus entries across ${addedSubjects} new subjects. Existing work was kept. Maths is listed as the complete CBSE syllabus in the PDF.`; }
-  catch { $('#import-preboard-status').textContent = 'Could not save the syllabus on this device. Existing subjects were not changed.'; }
+    localStorage.setItem('sf-subjects',JSON.stringify(next)); subjects = next;
+    status.textContent = addedChapters ? `Added ${addedChapters} syllabus entries (${addedSubjects} new subjects). Open a subject below to see its chapters. Existing work was kept.` : 'The syllabus is already added. Open a subject below to see its chapters.';
+    renderSubjects();
+  } catch { status.textContent = 'Could not add the syllabus. Please check device storage and try again; existing work was not intentionally removed.'; }
 });
+
 function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
 function renderSubjects(openId) {
   const list = $('#subject-list');

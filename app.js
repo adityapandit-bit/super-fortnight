@@ -326,7 +326,7 @@ function renderSubjects(openId) {
       const socialLesson = socialRevision.find(entry => normalizeSyllabusChapter(`${entry.section}: ${entry.title}`) === normalizeSyllabusChapter(chapter.name));
       const note = subjectItems.find(item => item.subjectId === subject.id && ((lesson && item.sourceKey === `ncert-maths-2026-27-ch-${lesson.n}`) || (socialLesson && item.sourceKey === `ncert-social-${socialLesson.section === 'Economics' ? 'economics' : 'political-science'}-2026-27-ch-${socialLesson.n}`)));
       if (note) { const open = document.createElement('button'); open.type = 'button'; open.textContent = 'View notes'; open.setAttribute('aria-label', `View notes for ${chapter.name}`);
-        open.addEventListener('click', () => { selectedSubjectType = 'note'; setSubjectWorkspace(subject.id); location.hash = '#subject-workspace'; requestAnimationFrame(() => { const target = [...document.querySelectorAll('#subject-items .subject-resource')].find(item => item.dataset.itemId === note.id); target?.scrollIntoView({block:'center'}); }); }); row.append(open); }
+        open.addEventListener('click', () => { selectedSubjectType = 'note'; setSubjectWorkspace(subject.id); location.hash = '#subject-workspace'; requestAnimationFrame(() => { const target = [...document.querySelectorAll('#subject-items .subject-resource')].find(item => item.dataset.itemId === note.id); if (target) { const revision = target.querySelector('.revision-note'); if (revision) revision.open=true; target.scrollIntoView({block:'start'}); } }); }); row.append(open); }
       row.append(remove); chapters.append(row);
     });
     const form = document.createElement('form'); form.className = 'task-form chapter-form';
@@ -384,6 +384,45 @@ function writeSubjectItems(next) {
   try { localStorage.setItem('sf-subject-items', JSON.stringify(next)); subjectItems = next; return true; }
   catch { $('#subject-item-status').textContent = 'Could not save on this device. Your existing items were not changed.'; return false; }
 }
+// Format only the bundled revision notes without changing saved note text or edits.
+const mathsRevisionHeadings = {
+  2:['Core idea','Key formula','Worked example'], 3:['Core idea','Methods','Worked example'],
+  4:['Core idea','Discriminant & formula','Worked example'], 5:['Core idea','Sum formula','Worked example'],
+  6:['Core idea','Key theorem','Worked example'], 7:['Distance & midpoint','Section formula','Worked example'],
+  8:['Trigonometric ratios','Reciprocal ratios','Identities & values'], 9:['Key terms','How to solve','Worked example'],
+  10:['Core idea','Key theorem','Worked example'], 11:['Sector formulas','Segment area','Worked example'],
+  12:['Approach','Formulas','Remember'], 13:['Mean','Median','Mode'], 14:['Formula','Key facts','Worked example']
+};
+function revisionNoteFor(item) {
+  if (item.type !== 'note' || typeof item.sourceKey !== 'string') return null;
+  const maths = mathsRevision.find(entry => item.sourceKey === `ncert-maths-2026-27-ch-${entry.n}`);
+  if (maths) return {text:maths.text, source:`Source: jemh1${String(maths.n).padStart(2,'0')}.pdf, PDF page ${maths.page}. Review the textbook for details.`, headings:mathsRevisionHeadings[maths.n]};
+  const social = socialRevision.find(entry => item.sourceKey === `ncert-social-${entry.section === 'Economics' ? 'economics' : 'political-science'}-2026-27-ch-${entry.n}`);
+  if (social) return {text:social.text, source:`Source: ${social.file}, PDF pages ${social.pages}. Review the textbook for details.`, headings:['Core idea','Key points','Remember','Quick check']};
+  return null;
+}
+function renderRevisionSections(container, item, revision) {
+  const canonical = `${revision.text}\n\n${revision.source}`;
+  if (item.content !== canonical) {
+    const edited = document.createElement('p'); edited.className='revision-edited'; edited.textContent=item.content; container.append(edited); return;
+  }
+  revision.text.split('\n').forEach((paragraph,index) => {
+    if (!paragraph.trim()) return;
+    const section = document.createElement('section'); section.className='revision-section';
+    if (paragraph.startsWith('Example:')) section.classList.add('revision-example');
+    if (paragraph.startsWith('Review:')) section.classList.add('revision-check');
+    const heading = document.createElement('h4'); heading.textContent=revision.headings[index] || 'Key points';
+    const text=paragraph.replace(/^(Example|Review):\s*/, '');
+    const pieces=text.split(/([.!?])\s+(?=[A-Z])/); const sentences=[];
+    for (let i=0;i<pieces.length;i+=2) { const sentence=(pieces[i]+(pieces[i+1] || '')).trim(); if (sentence) sentences.push(sentence); }
+    let body;
+    if (sentences.length > 1 && index > 0 && !section.classList.contains('revision-example') && !section.classList.contains('revision-check')) {
+      body=document.createElement('ul'); sentences.forEach(sentence=>{const li=document.createElement('li'); li.textContent=sentence; body.append(li);});
+    } else { body=document.createElement('p'); body.textContent=text; }
+    section.append(heading,body); container.append(section);
+  });
+  const source = document.createElement('p'); source.className='revision-source'; source.textContent=revision.source; container.append(source);
+}
 function renderSubjectWorkspace() {
   updateSubjectHelp(); const area = $('#subject-items'); area.replaceChildren();
   let items = subjectItems.filter(item => item.subjectId === selectedSubjectId && item.type === selectedSubjectType);
@@ -393,8 +432,10 @@ function renderSubjectWorkspace() {
   if (!items.length) { const empty = document.createElement('p'); empty.className = 'journey-note'; empty.textContent = 'No items here yet. Add one above.'; area.append(empty); return; }
   items.forEach(item => {
     const row = document.createElement('article'); row.className = 'toolkit-item subject-resource'; row.dataset.itemId = item.id;
-    const title = document.createElement('strong'); title.textContent = item.title; row.append(title);
-    const meta = document.createElement('p'); meta.textContent = `${item.tag ? '#' + item.tag + ' · ' : ''}Updated ${item.updatedAt.slice(0,10)}`; row.append(meta);
+    const revision = revisionNoteFor(item); let revisionDetails;
+    if (revision) { revisionDetails = document.createElement('details'); revisionDetails.className='revision-note'; const heading = document.createElement('summary'); heading.textContent=item.title; revisionDetails.append(heading); row.append(revisionDetails); }
+    else { const title = document.createElement('strong'); title.textContent = item.title; row.append(title); }
+    const meta = document.createElement('p'); meta.className='revision-meta'; meta.textContent = `${item.tag ? '#' + item.tag + ' · ' : ''}Updated ${item.updatedAt.slice(0,10)}`; (revisionDetails || row).append(meta);
     if (typeof item.sourcePdfId === 'string' && typeof item.sourcePdfName === 'string' && Array.isArray(item.sourcePages)) {
       const pages = item.sourcePages.filter(value => Number.isSafeInteger(value) && value > 0).slice(0,50);
       const source = document.createElement('p'); source.textContent = `Source: ${item.sourcePdfName}${pages.length ? ' · pages ' + pages.join(', ') : ''}`; row.append(source);
@@ -412,7 +453,7 @@ function renderSubjectWorkspace() {
       catch { const error = document.createElement('p'); error.textContent = 'Invalid PDF link.'; row.append(error); }
     } else if (item.type === 'quiz' || item.type === 'flashcard') {
       const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Show answer'; const answer = document.createElement('p'); answer.textContent = item.content; details.append(summary,answer); row.append(details);
-    } else { const body = document.createElement('p'); body.style.whiteSpace = 'pre-wrap'; body.textContent = item.content; row.append(body); }
+    } else if (revisionDetails) { renderRevisionSections(revisionDetails,item,revision); } else { const body = document.createElement('p'); body.style.whiteSpace = 'pre-wrap'; body.textContent = item.content; row.append(body); }
     const actions = document.createElement('div'); actions.className = 'subject-resource-actions';
     const favorite = document.createElement('button'); favorite.type = 'button'; favorite.textContent = item.favorite ? '★ Favorite' : '☆ Favorite'; favorite.setAttribute('aria-pressed',String(item.favorite));
     favorite.addEventListener('click', () => { const now = new Date().toISOString(); if (writeSubjectItems(subjectItems.map(current => current.id === item.id ? {...current, favorite:!current.favorite, updatedAt:now} : current))) renderSubjectWorkspace(); });

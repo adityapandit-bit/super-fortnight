@@ -1,9 +1,9 @@
 {
-  "version": "852b7378b37b59ad",
+  "version": "146c02907b71bbb8",
   "files": {
     "index.html": "6aa19927c52a1ad1ffe2967322e070758735188395f91b53e5d0d40de5075a29",
-    "app.js": "a1fbf3f945b3d4a85f424dea4ae8371ad95e3d39e2e602da4fb0dd47e2b9d3f2",
-    "styles.css": "9475e6c23cb7166899ed229bb59959c852f1973a8e2e77adc765598e87fc4cf2",
+    "app.js": "6e6dd6d997b580dfa2ab5e071e006385886c67fc7e9f155bcac23ff3c71a380c",
+    "styles.css": "96a0bde643ad70278c0e94a2729940fc05794bee3e8af40237e92530930d58c4",
     "assets/logo.png": "abb882243e9bd1112ca08517910da36f456ec39fbd25911dd946e9669d90ef0a",
     "assets/pdfjs/pdf.min.mjs": "3a1ca77d9631db2c4a1000f95d93978e210bfdf221818a8753b05907ccab4c0f",
     "assets/pdfjs/pdf.worker.min.mjs": "7c7370c1e8d2e5478572d566b2ed2080cc4bf82006132bf3d563363d0fca6f33",

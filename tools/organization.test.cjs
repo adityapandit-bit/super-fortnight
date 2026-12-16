@@ -159,3 +159,14 @@ test('Social Science notes import both supplied books without replacing syllabus
   assert(notes.every(n=>n.content.includes('Source: jess') && n.content.includes('PDF pages'))); assert(query('[aria-label="View notes for Political Science: Power Sharing"]'));
   const snapshot=win.localStorage.getItem('sf-subject-items'); press('#import-social-material'); assert.equal(win.localStorage.getItem('sf-subject-items'),snapshot); assert.match(query('#import-social-status').textContent,/already added/); b.dom.window.close();
 });
+
+test('revision notes have readable sections and preserve edited content without changing saved data', () => {
+  const a=app(),{w,q,click,page}=a; page('subjects'); click('#import-maths-material');
+  const stored=w.localStorage.getItem('sf-subject-items'); click('.subject-open'); page('subject-workspace');
+  const row=[...w.document.querySelectorAll('.subject-resource')].find(el=>el.textContent.includes('Ch 2: Polynomials'));
+  assert(row); assert(row.querySelector('.revision-note summary')); assert.deepEqual([...row.querySelectorAll('.revision-section h4')].map(h=>h.textContent),['Core idea','Key formula','Worked example']);
+  assert(row.textContent.includes('Source: jemh102.pdf')); assert.equal(w.localStorage.getItem('sf-subject-items'),stored);
+  row.querySelector('.subject-resource-actions button:nth-child(2)').click(); q('#subject-item-content').value='My own edited text\n<img src=x onerror=alert(1)>'; q('#subject-item-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  const edited=[...w.document.querySelectorAll('.subject-resource')].find(el=>el.textContent.includes('Ch 2: Polynomials')); assert(edited.querySelector('.revision-edited').textContent.includes('<img src=x onerror=alert(1)>')); assert.equal(edited.querySelector('img'),null);
+  a.dom.window.close();
+});

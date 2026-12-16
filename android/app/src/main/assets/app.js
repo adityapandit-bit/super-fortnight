@@ -569,32 +569,79 @@ $('#backup-restore')?.addEventListener('click', async () => {
   } finally { button.disabled = false; }
 });
 
-// Native sign-in is available only in a compatible Android build.
+// Public project URL and publishable key identify the project, not a provider secret.
+// Gemini credentials and owner authorization remain on the server.
+const WEB_AUTH_URL = 'https://ycpaaekrspagpjdtjlir.supabase.co';
+const WEB_PUBLIC_KEY = 'sb_publishable_HwrNNu8gjoPhMV2qpePipg_xT5AqS8d';
+const WEB_REDIRECT = 'https://adityapandit-bit.github.io/super-fortnight/';
+let webAccessToken = null, webSessionGeneration = 0;
+function base64Url(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+async function beginWebSignIn() {
+  if (location.origin !== 'https://adityapandit-bit.github.io' || location.pathname !== '/super-fortnight/' || !globalThis.crypto?.subtle) { $('#account-status').textContent = 'Web sign-in is available only on the published HTTPS site.'; return; }
+  try {
+    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+    sessionStorage.setItem('sf-oauth-verifier',verifier);
+    const url = new URL(WEB_AUTH_URL + '/auth/v1/authorize');
+    url.search = new URLSearchParams({provider:'google',redirect_to:WEB_REDIRECT,code_challenge:challenge,code_challenge_method:'s256'}).toString();
+    location.assign(url.href);
+  } catch { $('#account-status').textContent = 'Could not start sign-in. Allow browser session storage and try again.'; }
+}
+async function completeWebSignIn() {
+  if (location.origin !== 'https://adityapandit-bit.github.io' || location.pathname !== '/super-fortnight/') return;
+  const params = new URLSearchParams(location.search), code = params.get('code');
+  if (!code && !params.has('error')) return;
+  history.replaceState(null,'',location.pathname + '#profile'); window.dispatchEvent(new HashChangeEvent('hashchange'));
+  let verifier; try { verifier = sessionStorage.getItem('sf-oauth-verifier'); sessionStorage.removeItem('sf-oauth-verifier'); } catch {}
+  if (!code || !verifier) { $('#account-status').textContent = 'Sign-in was cancelled or expired. Try again.'; return; }
+  const generation = ++webSessionGeneration;
+  try {
+    const response = await fetch(WEB_AUTH_URL + '/auth/v1/token?grant_type=pkce',{method:'POST',headers:{'Content-Type':'application/json','apikey':WEB_PUBLIC_KEY},body:JSON.stringify({auth_code:code,code_verifier:verifier})});
+    const data = await response.json();
+    if (!response.ok || typeof data.access_token !== 'string' || !data.access_token) throw new Error('Sign-in failed');
+    if (generation !== webSessionGeneration) return;
+    webAccessToken = data.access_token; $('#account-status').textContent = 'Google account connected for this browser session. AI is restricted to the app owner.';
+  } catch { if (generation === webSessionGeneration) $('#account-status').textContent = 'Could not complete Google sign-in. Please try again.'; }
+}
 $('#account-connect')?.addEventListener('click', () => {
   if (window.StudyUpdater && typeof window.StudyUpdater.signInToSupabase === 'function') {
     $('#account-status').textContent = 'Choose your Google account to continue.';
     window.StudyUpdater.signInToSupabase();
-  } else {
-    $('#account-status').textContent = 'Google sign-in needs a newer Android app build. Your current app and data have not changed.';
-  }
+  } else if (window.StudyUpdater) $('#account-status').textContent = 'Google sign-in needs a newer Android app build.';
+  else beginWebSignIn();
 });
-
 $('#account-signout')?.addEventListener('click', () => {
   if (window.StudyUpdater && typeof window.StudyUpdater.signOutStudyAi === 'function') {
     window.StudyUpdater.signOutStudyAi(); $('#account-status').textContent = 'Signed out on this device.';
-  } else $('#account-status').textContent = 'Google sign-in requires a newer Android app build.';
+  } else if (window.StudyUpdater) $('#account-status').textContent = 'Google sign-in requires a newer Android app build.';
+  else {
+    const token = webAccessToken; webAccessToken = null; webSessionGeneration++;
+    try { sessionStorage.removeItem('sf-oauth-verifier'); } catch {}
+    $('#account-status').textContent = 'Signed out on this browser.';
+    if (token) fetch(WEB_AUTH_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:WEB_PUBLIC_KEY,authorization:`Bearer ${token}`}}).catch(()=>{});
+  }
 });
+completeWebSignIn();
+function canRequestStudyAi() { return typeof window.StudyUpdater?.requestStudyAi === 'function' || (!window.StudyUpdater && !!webAccessToken); }
+function requestStudyAi(action,text) {
+  if (typeof window.StudyUpdater?.requestStudyAi === 'function') { window.StudyUpdater.requestStudyAi(action,text); return; }
+  const token = webAccessToken, generation = webSessionGeneration, controller = new AbortController(), timer = setTimeout(()=>controller.abort(),50000);
+  fetch(WEB_AUTH_URL+'/functions/v1/study-ai',{method:'POST',headers:{'Content-Type':'application/json',apikey:WEB_PUBLIC_KEY,authorization:`Bearer ${token}`},body:JSON.stringify({action,text}),signal:controller.signal})
+    .then(async response=>{ const body = await response.json().catch(()=>({})); if (!response.ok || typeof body.result !== 'string' || !body.result) throw new Error(response.status === 401 ? 'Sign-in expired. Connect again.' : response.status === 403 ? 'This account is not authorized for private AI.' : response.status === 429 ? 'Daily AI limit reached. Try again tomorrow.' : 'AI is unavailable. Please try again.'); return body.result; })
+    .then(result=>({ok:true,text:result})).catch(error=>({ok:false,text:error.name === 'AbortError' ? 'AI request timed out. Try again.' : error.message || 'AI request failed.'}))
+    .then(detail=>{ if (generation !== webSessionGeneration) detail = {ok:false,text:'Signed out; request discarded.'}; window.dispatchEvent(new CustomEvent('study-ai-result',{detail})); }).finally(()=>clearTimeout(timer));
+}
 let activeAiAction = '', pendingAiRequest = null;
 $('#ai-form')?.addEventListener('submit', event => {
   event.preventDefault();
   const text = $('#ai-input').value.trim();
   if (!text || !$('#ai-consent').checked) return;
   if (new TextEncoder().encode(text).length > 20000) { $('#ai-status').textContent = 'Text is too large. Please shorten it.'; return; }
-  if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { $('#ai-status').textContent = 'AI needs a newer Android app build and completed setup.'; return; }
+  if (!canRequestStudyAi()) { $('#ai-status').textContent = 'Connect your Google account in Settings to use AI.'; return; }
   if (pendingAiRequest) { $('#ai-status').textContent = 'An AI request is already running.'; return; }
   activeAiAction = $('#ai-action').value; pendingAiRequest = {kind:'general'};
   $('#ai-quiz').replaceChildren(); $('#ai-cards-review').replaceChildren(); $('#ai-status').textContent = 'Generating…'; $('#ai-submit').disabled = true;
-  window.StudyUpdater.requestStudyAi(activeAiAction, text);
+  requestStudyAi(activeAiAction, text);
 });
 // Model output is untrusted. Only use textContent and form controls, never HTML.
 function parseAiList(text) {
@@ -926,7 +973,7 @@ function pdfAiStatus(message) { $('#pdf-ai-status').textContent = message; }
 function requestPdfAi(replaceIndex = null) {
   if (pendingAiRequest) { pdfAiStatus('An AI request is already running.'); return; }
   if (!$('#pdf-ai-consent').checked) { pdfAiStatus('Please consent before sending text.'); return; }
-  if (!window.StudyUpdater || typeof window.StudyUpdater.requestStudyAi !== 'function') { pdfAiStatus('AI requires the Android app and Google sign-in.'); return; }
+  if (!canRequestStudyAi()) { pdfAiStatus('Connect your Google account in Settings to use AI.'); return; }
   if (!pdfUi.savedId || pdfUi.subjectId !== selectedSubjectId) { pdfAiStatus('Save the original PDF first.'); return; }
   const text = $('#pdf-text').value.trim(), type = replaceIndex === null ? $('#pdf-ai-type').value : pdfAiDraft[replaceIndex]?.action;
   if (!text || !pdfUi.extractedPages.length || !type) { pdfAiStatus('Extract PDF text first.'); return; }
@@ -938,7 +985,7 @@ function requestPdfAi(replaceIndex = null) {
   if (payload.length > 12000 || new TextEncoder().encode(payload).length > 20000) { pdfAiStatus('Extract fewer pages so the text is within the AI size limit.'); return; }
   const context = {pdfId:pdfUi.savedId, name:pdfUi.name, subjectId:selectedSubjectId, pages:[...pdfUi.extractedPages], source:text, token:pdfUi.loadToken};
   pendingAiRequest = {kind:'pdf',type,replaceIndex,context}; $('#pdf-ai-generate').disabled = true; $('#pdf-ai-review').querySelectorAll('button, textarea').forEach(el=>{el.disabled=true}); $('#pdf-ai-save').disabled=true; pdfAiStatus('Generating…');
-  window.StudyUpdater.requestStudyAi(type,payload);
+  requestStudyAi(type,payload);
 }
 function citationPages(text, allowed) {
   const matches = [...text.matchAll(/\[Page\s+(\d+)\]/gi)].map(match => Number(match[1]));

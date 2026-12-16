@@ -115,3 +115,12 @@ test('PDF backup restores originals, rejects tampering and keeps v1 backups comp
   for(let i=0;i<100 && await w.pdfStoreOperation('readonly',store=>store.count())===0;i++) await new Promise(r=>setTimeout(r,10));
   const restored=await w.pdfStoreOperation('readonly',store=>store.get(record.id)); assert.equal(restored.name,'source.pdf'); assert.deepEqual([...new Uint8Array(restored.bytes)],[...bytes]); a.dom.window.close();
 });
+
+test('web AI requires sign-in and native bridge remains available', () => {
+  const a=app(),{w,q,submit,page}=a; page('study-ai'); q('#ai-input').value='Text'; q('#ai-consent').checked=true;
+  submit('#ai-form'); assert.match(q('#ai-status').textContent,/Connect your Google account/);
+  let request; w.StudyUpdater={requestStudyAi(action,text){request={action,text};}}; submit('#ai-form');
+  assert.equal(request.action,'summary'); assert.equal(request.text,'Text');
+  w.dispatchEvent(new w.CustomEvent('study-ai-result',{detail:{ok:true,text:'Native still works'}}));
+  assert.equal(q('#ai-output').value,'Native still works'); a.dom.window.close();
+});

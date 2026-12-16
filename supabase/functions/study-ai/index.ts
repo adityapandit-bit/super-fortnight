@@ -2,7 +2,7 @@
 // The Supabase gateway must verify JWTs, and the function also verifies the user with Auth.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const origin = 'https://study.superfortnight.local';
+const allowedOrigins = new Set(['https://study.superfortnight.local', 'https://adityapandit-bit.github.io']);
 const allowedActions = ['summary', 'flashcards', 'quiz'] as const;
 const maxBytes = 24 * 1024;
 const instructions: Record<string, string> = {
@@ -12,7 +12,7 @@ const instructions: Record<string, string> = {
 };
 function response(status: number, data: unknown, requestOrigin: string | null) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
-  if (requestOrigin === origin) { headers['Access-Control-Allow-Origin'] = origin; headers['Vary'] = 'Origin'; }
+  if (requestOrigin && allowedOrigins.has(requestOrigin)) { headers['Access-Control-Allow-Origin'] = requestOrigin; headers['Vary'] = 'Origin'; }
   return new Response(JSON.stringify(data), { status, headers });
 }
 async function readLimited(req: Request) {
@@ -26,8 +26,8 @@ async function readLimited(req: Request) {
 }
 Deno.serve(async (req) => {
   const requestOrigin = req.headers.get('origin');
-  if (requestOrigin && requestOrigin !== origin) return response(403, {error:'Origin not allowed.'}, null);
-  if (req.method === 'OPTIONS') return new Response(null, {status:204, headers:{'Access-Control-Allow-Origin':origin, 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info', 'Vary':'Origin'}});
+  if (requestOrigin && !allowedOrigins.has(requestOrigin)) return response(403, {error:'Origin not allowed.'}, null);
+  if (req.method === 'OPTIONS') return new Response(null, {status:204, headers:{'Access-Control-Allow-Origin':requestOrigin || 'https://study.superfortnight.local', 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info', 'Vary':'Origin'}});
   if (req.method !== 'POST') return response(405, {error:'Method not allowed.'}, requestOrigin);
   const url = Deno.env.get('SUPABASE_URL'), anon = Deno.env.get('SUPABASE_ANON_KEY'), service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const owner = Deno.env.get('OWNER_USER_ID'), gemini = Deno.env.get('GEMINI_API_KEY');

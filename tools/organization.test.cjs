@@ -135,3 +135,14 @@ test('pre-board syllabus adds every PDF subject without overwriting or duplicati
   assert(result.flatMap(s=>s.chapters).every(chapter=>chapter.name.length <= 120)); assert.match(q('#import-preboard-status').textContent,/Existing work was kept/);
   const before=JSON.stringify(result); click('#import-preboard'); result=JSON.parse(w.localStorage.getItem('sf-subjects')); assert.equal(JSON.stringify(result),before); assert.match(q('#import-preboard-status').textContent,/already added/); a.dom.window.close();
 });
+
+test('Maths material imports chapters and source-labelled notes without overwriting edits', () => {
+  const existing=[{id:'math-existing',name:'Maths',chapters:[{id:'done',name:'Polynomials',done:true}]}];
+  const a=app({'sf-subjects':existing}),{w,q,click,page}=a; page('subjects'); click('#import-maths-material');
+  const subjects=JSON.parse(w.localStorage.getItem('sf-subjects')), notes=JSON.parse(w.localStorage.getItem('sf-subject-items'));
+  assert.equal(subjects.length,1); assert.equal(subjects[0].chapters.length,13); assert.equal(subjects[0].chapters[0].done,true); assert.equal(notes.length,13);
+  assert(notes.every(n=>n.subjectId==='math-existing' && n.content.includes('Source: jemh1') && n.content.includes('PDF page')));
+  assert(!notes.some(n=>n.sourceKey==='ncert-maths-2026-27-ch-1')); assert.match(q('#import-maths-status').textContent,/Chapter 1 was not supplied/);
+  const before=w.localStorage.getItem('sf-subject-items'); click('#import-maths-material'); assert.equal(w.localStorage.getItem('sf-subject-items'),before); assert.match(q('#import-maths-status').textContent,/already added/);
+  assert(q('[aria-label="View notes for Polynomials"]')); a.dom.window.close();
+});

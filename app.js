@@ -159,6 +159,76 @@ $('#import-preboard')?.addEventListener('click', () => {
   } catch { status.textContent = 'Could not add the syllabus. Please check device storage and try again; existing work was not intentionally removed.'; }
 });
 
+// Short, original revision notes based on the user's supplied Class X maths chapters.
+const mathsRevision = [
+  {n:2,title:'Polynomials',page:'14',text:`A polynomial in x is an expression with non-negative whole-number powers of x. Its zeroes are the x-values where its graph crosses or touches the x-axis.
+For ax² + bx + c, a ≠ 0, with zeroes α and β: α + β = −b/a and αβ = c/a.
+Example: x² − 5x + 6 = (x − 2)(x − 3), so the zeroes are 2 and 3; their sum is 5 and product is 6.`},
+  {n:3,title:'Pair of Linear Equations in Two Variables',page:'14',text:`Two linear equations represent two straight lines. Intersecting lines have one solution; coincident lines have infinitely many; distinct parallel lines have none.
+Solve algebraically by substitution or elimination.
+Example: x + y = 5 and x − y = 1. Adding gives 2x = 6, so x = 3 and y = 2. Check both equations.`},
+  {n:4,title:'Quadratic Equations',page:'10–11',text:`A quadratic equation has form ax² + bx + c = 0, where a ≠ 0. Its roots make the expression zero. Factorisation or the quadratic formula can be used.
+For discriminant D = b² − 4ac: D > 0 gives two distinct real roots, D = 0 equal real roots, and D < 0 no real roots. When D ≥ 0, x = (−b ± √D)/(2a).
+Example: x² − 5x + 6 = 0 has roots 2 and 3.`},
+  {n:5,title:'Arithmetic Progressions',page:'24',text:`An arithmetic progression (AP) has a constant difference d between consecutive terms. First term = a; nth term aₙ = a + (n − 1)d.
+Sum of first n terms: Sₙ = n/2 [2a + (n − 1)d], or n/2 (a + l) if the last term l is known.
+Example: 2, 5, 8, … has a = 2, d = 3; its fifth term is 14 and the first five terms sum to 40.`},
+  {n:6,title:'Triangles',page:'25–26',text:`Similar triangles have equal corresponding angles and proportional corresponding sides. The similarity criteria include AA, SSS and SAS.
+A line parallel to one side of a triangle divides the other two sides in the same ratio (Basic Proportionality Theorem); its converse also holds.
+Example: if DE ∥ BC in triangle ABC, with D on AB and E on AC, then AD/DB = AE/EC, when the denominators are non-zero.`},
+  {n:7,title:'Coordinate Geometry',page:'14',text:`For A(x₁,y₁) and B(x₂,y₂), distance AB = √[(x₂ − x₁)² + (y₂ − y₁)²]. Midpoint = ((x₁ + x₂)/2, (y₁ + y₂)/2).
+A point dividing AB internally in ratio m:n has coordinates ((mx₂ + nx₁)/(m+n), (my₂ + ny₁)/(m+n)).
+Example: distance between (0,0) and (3,4) is 5.`},
+  {n:8,title:'Introduction to Trigonometry',page:'20',text:`In a right triangle relative to an acute angle θ: sin θ = opposite/hypotenuse, cos θ = adjacent/hypotenuse, and tan θ = opposite/adjacent.
+Where defined: tan θ = sin θ/cos θ; cosec θ = 1/sin θ; sec θ = 1/cos θ; cot θ = 1/tan θ.
+Identities: sin²θ + cos²θ = 1; 1 + tan²θ = sec²θ; 1 + cot²θ = cosec²θ, wherever defined. For 30°, sin = 1/2, cos = √3/2, tan = 1/√3.`},
+  {n:9,title:'Some Applications of Trigonometry',page:'11',text:`The line of sight joins the observer’s eye to the object. An angle of elevation is measured above the horizontal; an angle of depression is measured below it.
+Draw a labelled right triangle and choose a suitable trigonometric ratio. If the vertical height is h and horizontal distance is d, tan θ = h/d (assuming the observer’s eye is at ground level).
+Example: if d = 10 m and θ = 45°, h = 10 m.`},
+  {n:10,title:'Circles',page:'10',text:`A tangent touches a circle at one point. The radius through the point of contact is perpendicular to the tangent.
+The two tangent segments drawn to a circle from the same external point have equal lengths.
+Example: if PA and PB are tangents from P and PA = 7 cm, then PB = 7 cm.`},
+  {n:11,title:'Areas Related to Circles',page:'7',text:`For a circle of radius r and a central angle θ in degrees: arc length = (θ/360) × 2πr; sector area = (θ/360) × πr².
+The area of a minor segment is the area of its sector minus the area of the triangle formed by the radii and chord.
+Example: a 90° sector of a circle of radius 14 cm has area 49π cm².`},
+  {n:12,title:'Surface Areas and Volumes',page:'10',text:`For a combination of solids, calculate the exposed surface areas only: shared faces inside the object are not exposed. Add volumes for joined solids and subtract removed portions.
+Cylinder: curved area 2πrh and volume πr²h. Cone: curved area πrl and volume (1/3)πr²h, where l = √(r²+h²). Sphere: area 4πr² and volume (4/3)πr³.
+Keep units consistent and distinguish square units from cubic units.`},
+  {n:13,title:'Statistics',page:'30–31',text:`For grouped data, class mark xᵢ = (lower limit + upper limit)/2, and mean = Σfᵢxᵢ/Σfᵢ. Cumulative frequency is the running total of frequencies.
+Median = l + [(N/2 − cf)/f]h, where l is the median-class lower boundary, cf the previous cumulative frequency, f its frequency and h class width.
+Mode = l + [(f₁ − f₀)/(2f₁ − f₀ − f₂)]h, using the modal class frequency f₁ and its preceding and succeeding frequencies f₀ and f₂. Use continuous class intervals.`},
+  {n:14,title:'Probability',page:'16',text:`For equally likely outcomes, P(E) = number of outcomes favourable to E / total number of possible outcomes.
+0 ≤ P(E) ≤ 1. A sure event has probability 1 and an impossible event has probability 0. For the complement, P(not E) = 1 − P(E).
+Example: for a fair six-sided die, P(even number) = 3/6 = 1/2.`}
+];
+$('#import-maths-material')?.addEventListener('click', () => {
+  const status=$('#import-maths-status'); status.textContent='Adding Maths chapters and revision notes…';
+  let oldSubjects, oldItems; const previousSubjects=subjects, previousItems=subjectItems; let wroteSubjects=false;
+  try {
+    oldSubjects=localStorage.getItem('sf-subjects'); oldItems=localStorage.getItem('sf-subject-items');
+    const nextSubjects=subjects.map(subject=>({...subject,chapters:Array.isArray(subject.chapters)?subject.chapters.map(chapter=>({...chapter})):[]}));
+    let math=nextSubjects.find(subject=>typeof subject.name==='string' && ['mathematics','maths','math'].includes(subject.name.trim().toLocaleLowerCase()));
+    if (!math) { math={id:`math-${Date.now()}-${Math.random()}`,name:'Mathematics',chapters:[]}; nextSubjects.push(math); }
+    const known=new Set(math.chapters.map(chapter=>normalizeSyllabusChapter(chapter.name)));
+    let addedChapters=0, addedNotes=0; const nextItems=[...subjectItems], now=new Date().toISOString();
+    for (const entry of mathsRevision) {
+      const key=normalizeSyllabusChapter(entry.title);
+      if (!known.has(key)) { math.chapters.push({id:`math-ch-${entry.n}-${Date.now()}-${Math.random()}`,name:entry.title,done:false}); known.add(key); addedChapters++; }
+      const sourceKey=`ncert-maths-2026-27-ch-${entry.n}`;
+      if (!nextItems.some(item=>item.subjectId===math.id && item.sourceKey===sourceKey)) {
+        nextItems.push({id:`math-note-${entry.n}-${Date.now()}-${Math.random()}`,subjectId:math.id,type:'note',title:`Ch ${entry.n}: ${entry.title}`,content:`${entry.text}\n\nSource: jemh1${String(entry.n).padStart(2,'0')}.pdf, PDF page ${entry.page}. Review the textbook for details.`,tag:'maths',favorite:false,createdAt:now,updatedAt:now,sourceKey}); addedNotes++;
+      }
+    }
+    localStorage.setItem('sf-subjects',JSON.stringify(nextSubjects)); wroteSubjects=true;
+    localStorage.setItem('sf-subject-items',JSON.stringify(nextItems)); subjects=nextSubjects; subjectItems=nextItems; renderSubjects();
+    status.textContent=addedNotes || addedChapters ? `Added ${addedChapters} chapters and ${addedNotes} revision notes. Open Mathematics → subject workspace → Notes. Chapter 1 was not supplied.` : 'Maths chapters and revision notes are already added. Open Mathematics → subject workspace → Notes.';
+  } catch {
+    subjects=previousSubjects; subjectItems=previousItems;
+    if (wroteSubjects) { try { if (oldSubjects===null) localStorage.removeItem('sf-subjects'); else localStorage.setItem('sf-subjects',oldSubjects); if (oldItems===null) localStorage.removeItem('sf-subject-items'); else localStorage.setItem('sf-subject-items',oldItems); } catch {} }
+    status.textContent='Could not add Maths material. Check device storage and your existing data before retrying.';
+  }
+});
+
 function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
 function renderSubjects(openId) {
   const list = $('#subject-list');
@@ -188,7 +258,12 @@ function renderSubjects(openId) {
       const label = document.createElement('label'); label.textContent = chapter.name;
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'delete-task'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${chapter.name}`);
       remove.addEventListener('click', () => { subject.chapters = subject.chapters.filter(item => item.id !== chapter.id); storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
-      row.append(checkbox, label, remove); chapters.append(row);
+      row.append(checkbox, label);
+      const lesson = mathsRevision.find(entry => normalizeSyllabusChapter(entry.title) === normalizeSyllabusChapter(chapter.name));
+      const note = lesson && subjectItems.find(item => item.subjectId === subject.id && item.sourceKey === `ncert-maths-2026-27-ch-${lesson.n}`);
+      if (note) { const open = document.createElement('button'); open.type = 'button'; open.textContent = 'View notes'; open.setAttribute('aria-label', `View notes for ${chapter.name}`);
+        open.addEventListener('click', () => { selectedSubjectType = 'note'; setSubjectWorkspace(subject.id); location.hash = '#subject-workspace'; requestAnimationFrame(() => { const target = [...document.querySelectorAll('#subject-items .subject-resource')].find(item => item.dataset.itemId === note.id); target?.scrollIntoView({block:'center'}); }); }); row.append(open); }
+      row.append(remove); chapters.append(row);
     });
     const form = document.createElement('form'); form.className = 'task-form chapter-form';
     const input = document.createElement('input'); input.placeholder = 'Add a chapter...'; input.maxLength = 120; input.required = true; input.setAttribute('aria-label', `New chapter for ${subject.name}`);
@@ -253,7 +328,7 @@ function renderSubjectWorkspace() {
   items.sort((a,b) => sort === 'name' ? a.title.localeCompare(b.title) : sort === 'oldest' ? a.createdAt.localeCompare(b.createdAt) : b.updatedAt.localeCompare(a.updatedAt));
   if (!items.length) { const empty = document.createElement('p'); empty.className = 'journey-note'; empty.textContent = 'No items here yet. Add one above.'; area.append(empty); return; }
   items.forEach(item => {
-    const row = document.createElement('article'); row.className = 'toolkit-item subject-resource';
+    const row = document.createElement('article'); row.className = 'toolkit-item subject-resource'; row.dataset.itemId = item.id;
     const title = document.createElement('strong'); title.textContent = item.title; row.append(title);
     const meta = document.createElement('p'); meta.textContent = `${item.tag ? '#' + item.tag + ' · ' : ''}Updated ${item.updatedAt.slice(0,10)}`; row.append(meta);
     if (typeof item.sourcePdfId === 'string' && typeof item.sourcePdfName === 'string' && Array.isArray(item.sourcePages)) {
@@ -273,7 +348,7 @@ function renderSubjectWorkspace() {
       catch { const error = document.createElement('p'); error.textContent = 'Invalid PDF link.'; row.append(error); }
     } else if (item.type === 'quiz' || item.type === 'flashcard') {
       const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Show answer'; const answer = document.createElement('p'); answer.textContent = item.content; details.append(summary,answer); row.append(details);
-    } else { const body = document.createElement('p'); body.textContent = item.content; row.append(body); }
+    } else { const body = document.createElement('p'); body.style.whiteSpace = 'pre-wrap'; body.textContent = item.content; row.append(body); }
     const actions = document.createElement('div'); actions.className = 'subject-resource-actions';
     const favorite = document.createElement('button'); favorite.type = 'button'; favorite.textContent = item.favorite ? '★ Favorite' : '☆ Favorite'; favorite.setAttribute('aria-pressed',String(item.favorite));
     favorite.addEventListener('click', () => { const now = new Date().toISOString(); if (writeSubjectItems(subjectItems.map(current => current.id === item.id ? {...current, favorite:!current.favorite, updatedAt:now} : current))) renderSubjectWorkspace(); });

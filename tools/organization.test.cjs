@@ -164,9 +164,20 @@ test('revision notes have readable sections and preserve edited content without 
   const a=app(),{w,q,click,page}=a; page('subjects'); click('#import-maths-material');
   const stored=w.localStorage.getItem('sf-subject-items'); click('.subject-open'); page('subject-workspace');
   const row=[...w.document.querySelectorAll('.subject-resource')].find(el=>el.textContent.includes('Ch 2: Polynomials'));
-  assert(row); assert(row.querySelector('.revision-note summary')); assert.deepEqual([...row.querySelectorAll('.revision-section h4')].map(h=>h.textContent),['Core idea','Key formula','Worked example']);
+  assert(row); assert(row.querySelector('.revision-note summary')); assert.deepEqual([...row.querySelectorAll('.revision-section h4')].map(h=>h.textContent),['Core idea','Key formula','Worked example','Understand more','Practice • with answer']);
   assert(row.textContent.includes('Source: jemh102.pdf')); assert.equal(w.localStorage.getItem('sf-subject-items'),stored);
   row.querySelector('.subject-resource-actions button:nth-child(2)').click(); q('#subject-item-content').value='My own edited text\n<img src=x onerror=alert(1)>'; q('#subject-item-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
   const edited=[...w.document.querySelectorAll('.subject-resource')].find(el=>el.textContent.includes('Ch 2: Polynomials')); assert(edited.querySelector('.revision-edited').textContent.includes('<img src=x onerror=alert(1)>')); assert.equal(edited.querySelector('img'),null);
   a.dom.window.close();
+});
+
+test('detailed note upgrade preserves user edits, favourites and other notes', () => {
+  const first=app(),{w,click,page}=first; page('subjects'); click('#import-maths-material'); click('#import-social-material');
+  const subjects=JSON.parse(w.localStorage.getItem('sf-subjects')), notes=JSON.parse(w.localStorage.getItem('sf-subject-items'));
+  assert.equal(notes.length,21); assert(notes.every(item=>item.content.includes('Understand more:') && item.content.includes('Practice (created for revision):')));
+  const previous=notes.map(item=>{const [base,rest]=item.content.split('\n\nUnderstand more: ');return {...item,content:base+'\n\nSource: '+rest.split('\n\nSource: ')[1]};});
+  previous[0].favorite=true; previous[0].updatedAt='2026-02-01'; previous[1].content='My carefully edited notes';
+  first.dom.window.close(); const next=app({'sf-subjects':subjects,'sf-subject-items':previous}), updated=JSON.parse(next.w.localStorage.getItem('sf-subject-items'));
+  assert(updated[0].content.includes('Understand more:')); assert.equal(updated[0].favorite,true); assert.equal(updated[0].updatedAt,'2026-02-01');
+  assert.equal(updated[1].content,'My carefully edited notes'); assert.equal(updated.length,21); next.dom.window.close();
 });

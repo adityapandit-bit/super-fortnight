@@ -216,7 +216,7 @@ $('#import-maths-material')?.addEventListener('click', () => {
       if (!known.has(key)) { math.chapters.push({id:`math-ch-${entry.n}-${Date.now()}-${Math.random()}`,name:entry.title,done:false}); known.add(key); addedChapters++; }
       const sourceKey=`ncert-maths-2026-27-ch-${entry.n}`;
       if (!nextItems.some(item=>item.subjectId===math.id && item.sourceKey===sourceKey)) {
-        nextItems.push({id:`math-note-${entry.n}-${Date.now()}-${Math.random()}`,subjectId:math.id,type:'note',title:`Ch ${entry.n}: ${entry.title}`,content:`${entry.text}\n\nSource: jemh1${String(entry.n).padStart(2,'0')}.pdf, PDF page ${entry.page}. Review the textbook for details.`,tag:'maths',favorite:false,createdAt:now,updatedAt:now,sourceKey}); addedNotes++;
+        const note={id:`math-note-${entry.n}-${Date.now()}-${Math.random()}`,subjectId:math.id,type:'note',title:`Ch ${entry.n}: ${entry.title}`,content:`${entry.text}\n\nSource: jemh1${String(entry.n).padStart(2,'0')}.pdf, PDF page ${entry.page}. Review the textbook for details.`,tag:'maths',favorite:false,createdAt:now,updatedAt:now,sourceKey}; note.content=detailedRevisionContent(note) || note.content; nextItems.push(note); addedNotes++;
       }
     }
     localStorage.setItem('sf-subjects',JSON.stringify(nextSubjects)); wroteSubjects=true;
@@ -279,7 +279,7 @@ $('#import-social-material')?.addEventListener('click', () => {
       if (!known.has(key)) { social.chapters.push({id:`social-ch-${entry.section}-${entry.n}-${Date.now()}-${Math.random()}`,name:chapterName,done:false}); known.add(key); addedChapters++; }
       const sourceKey=`ncert-social-${entry.section === 'Economics' ? 'economics' : 'political-science'}-2026-27-ch-${entry.n}`;
       if (!nextItems.some(item=>item.subjectId===social.id && item.sourceKey===sourceKey)) {
-        nextItems.push({id:`social-note-${entry.section}-${entry.n}-${Date.now()}-${Math.random()}`,subjectId:social.id,type:'note',title:`${entry.section} Ch ${entry.n}: ${entry.title}`,content:`${entry.text}\n\nSource: ${entry.file}, PDF pages ${entry.pages}. Review the textbook for details.`,tag:'social-science',favorite:false,createdAt:now,updatedAt:now,sourceKey}); addedNotes++;
+        const note={id:`social-note-${entry.section}-${entry.n}-${Date.now()}-${Math.random()}`,subjectId:social.id,type:'note',title:`${entry.section} Ch ${entry.n}: ${entry.title}`,content:`${entry.text}\n\nSource: ${entry.file}, PDF pages ${entry.pages}. Review the textbook for details.`,tag:'social-science',favorite:false,createdAt:now,updatedAt:now,sourceKey}; note.content=detailedRevisionContent(note) || note.content; nextItems.push(note); addedNotes++;
       }
     }
     localStorage.setItem('sf-subjects',JSON.stringify(nextSubjects)); wroteSubjects=true;
@@ -393,17 +393,62 @@ const mathsRevisionHeadings = {
   10:['Core idea','Key theorem','Worked example'], 11:['Sector formulas','Segment area','Worked example'],
   12:['Approach','Formulas','Remember'], 13:['Mean','Median','Mode'], 14:['Formula','Key facts','Worked example']
 };
+// Additional original explanations and practice, keyed to each supplied chapter.
+const mathsRevisionDetail = {
+  2:['A zero is an input, not the value of the polynomial: if p(2) = 0, then 2 is a zero. A quadratic graph may meet the x-axis at two, one or no points.','Find the zeroes of x² − 7x + 10. Answer: (x − 2)(x − 5) = 0, so the zeroes are 2 and 5. Their sum is 7 and product is 10.'],
+  3:['In substitution, isolate one variable and replace it in the other equation. In elimination, add or subtract suitable multiples of the equations to remove one variable.','Solve x + y = 9 and x − y = 3. Adding gives 2x = 12, so x = 6; substitute to get y = 3.'],
+  4:['The discriminant tells the nature of real roots before solving. When factorising, each factor must be set equal to zero; check the solutions in the original equation.','Solve x² − 4x + 3 = 0. Factor as (x − 1)(x − 3) = 0, so x = 1 or x = 3.'],
+  5:['Find the common difference by subtracting any term from the next. Be careful: aₙ finds one term, while Sₙ adds the first n terms.','For 3, 7, 11, … find a₁₀ and S₁₀. Here a = 3 and d = 4; a₁₀ = 39 and S₁₀ = 10/2 × (3 + 39) = 210.'],
+  6:['When writing a similarity statement, keep corresponding vertices in the same order. Ratios must compare corresponding sides, not arbitrary sides.','If DE ∥ BC, AD = 2, DB = 3 and AE = 4, find EC. Using 2/3 = 4/EC gives EC = 6.'],
+  7:['In the internal section formula, the coefficient of each endpoint uses the opposite part of the stated ratio. A midpoint is the special case 1:1.','Find the midpoint of (2, 4) and (6, 8). Average the x-coordinates and the y-coordinates separately: (4, 6).'],
+  8:['Opposite and adjacent sides depend on the chosen angle; the hypotenuse is always opposite the right angle. A ratio is undefined when its denominator is zero.','A right triangle has opposite side 3, adjacent side 4 and hypotenuse 5. Then sin θ = 3/5, cos θ = 4/5 and tan θ = 3/4.'],
+  9:['Draw the horizontal through the observer’s eye, not automatically through the ground. Add or subtract the observer’s eye height if a question supplies it.','A tower is viewed at 45° from 20 m away at ground level. tan 45° = height/20 = 1, so the height is 20 m.'],
+  10:['Join the centre to each point of contact when proving a tangent result. Radius–tangent perpendicularity creates right angles useful in triangle proofs.','PA and PB are tangents from P to a circle. If PA = 6 cm, PB = 6 cm because tangent lengths from the same external point are equal.'],
+  11:['A sector is a fraction θ/360 of the full circle. For a minor segment, subtract the triangle area from that sector; use the appropriate region in the question.','For r = 14 cm and θ = 90°, the arc length is 7π cm and sector area is 49π cm².'],
+  12:['Sketch the combined solid and mark the parts that are actually exposed. Do not count a circular face shared by two attached solids in the outer surface area.','Find the volume of a cylinder with r = 3 cm and h = 5 cm: V = πr²h = 45π cm³.'],
+  13:['For grouped data, identify the median class using N/2 and cumulative frequency; the modal class has the highest frequency. Convert class intervals to continuous boundaries where needed.','Class marks 5 and 15 have frequencies 2 and 3. Mean = (2×5 + 3×15)/(2+3) = 11.'],
+  14:['First list all equally likely outcomes. The complement of an event contains outcomes where the event does not happen; the two probabilities add to 1.','For a fair six-sided die, P(number greater than 4) = 2/6 = 1/3, since the favourable outcomes are 5 and 6.']
+};
+const socialRevisionDetail = {
+  'political-science-1':['Horizontal sharing distributes power among institutions such as the legislature, executive and judiciary; checks and balances help prevent concentration of authority. Vertical sharing is among different levels of government.','Why is power sharing desirable? It can reduce social conflict (a prudential reason) and gives people a role in government (a moral reason).'],
+  'political-science-2':['The Union List contains subjects of national importance, the State List covers specified state subjects, and the Concurrent List contains subjects on which both can legislate subject to constitutional rules.','Give one difference between federal and unitary government: in a federation constitutional powers are divided between levels, while a unitary system places principal authority at the centre.'],
+  'political-science-3':['Social divisions can be expressed democratically through demands for equality. The important distinction is between seeking equal rights and using identity to exclude or dominate others.','Why is caste alone insufficient to predict election results? Constituencies contain different groups, and voters may consider party, candidates and other issues as well.'],
+  'political-science-4':['The ruling party or coalition forms the government, while opposition parties question policies and hold the government to account. Parties can also help people access government and welfare schemes.','Name two party functions: contesting elections and presenting policies. Name one challenge: lack of internal democracy.'],
+  'political-science-5':['Evaluate both procedures and results: whether citizens can question decision-making matters, but elections do not automatically eliminate poverty or inequality.','Why is a democracy called accountable? Citizens can question representatives and replace a government through elections, alongside other institutional checks.'],
+  'economics-1':['Average income divides total income by population, so two places with the same average can still have very different distributions. Access to education and health can change quality of life.','If two people earn ₹10 and ₹30, their average income is ₹20. The average does not tell us how equally the income is shared.'],
+  'economics-2':['A farmer growing cotton, a factory making cloth and a shop selling clothes illustrate linked primary, secondary and tertiary activities. A single product can depend on all three sectors.','What is disguised unemployment? More workers are engaged than the work requires, so removing some workers would not reduce output.'],
+  'economics-3':['A loan’s effect depends on interest, collateral and the borrower’s ability to repay. Formal sources are supervised, while informal terms can vary greatly.','Why can credit be risky? If earnings are insufficient and interest accumulates, repayment may require further borrowing and deepen debt.']
+};
+function revisionExtraFor(item, maths, social) {
+  if (maths) return mathsRevisionDetail[maths.n];
+  if (social) return socialRevisionDetail[`${social.section === 'Economics' ? 'economics' : 'political-science'}-${social.n}`];
+  return null;
+}
 function revisionNoteFor(item) {
   if (item.type !== 'note' || typeof item.sourceKey !== 'string') return null;
   const maths = mathsRevision.find(entry => item.sourceKey === `ncert-maths-2026-27-ch-${entry.n}`);
-  if (maths) return {text:maths.text, source:`Source: jemh1${String(maths.n).padStart(2,'0')}.pdf, PDF page ${maths.page}. Review the textbook for details.`, headings:mathsRevisionHeadings[maths.n]};
+  if (maths) return {extra:revisionExtraFor(item,maths,null), text:maths.text, source:`Source: jemh1${String(maths.n).padStart(2,'0')}.pdf, PDF page ${maths.page}. Review the textbook for details.`, headings:mathsRevisionHeadings[maths.n]};
   const social = socialRevision.find(entry => item.sourceKey === `ncert-social-${entry.section === 'Economics' ? 'economics' : 'political-science'}-2026-27-ch-${entry.n}`);
-  if (social) return {text:social.text, source:`Source: ${social.file}, PDF pages ${social.pages}. Review the textbook for details.`, headings:['Core idea','Key points','Remember','Quick check']};
+  if (social) return {extra:revisionExtraFor(item,null,social), text:social.text, source:`Source: ${social.file}, PDF pages ${social.pages}. Review the textbook for details.`, headings:['Core idea','Key points','Remember','Quick check']};
   return null;
 }
+function detailedRevisionContent(item) {
+  const revision=revisionNoteFor(item); if (!revision?.extra) return null;
+  return `${revision.text}\n\nUnderstand more: ${revision.extra[0]}\n\nPractice (created for revision): ${revision.extra[1]}\n\n${revision.source}`;
+}
+// Upgrade only untouched bundled notes; a student's edits, favourites and metadata stay intact.
+function upgradeUneditedRevisionNotes() {
+  let changed=false;
+  const next=subjectItems.map(item=>{
+    const revision=revisionNoteFor(item); if (!revision || item.content !== `${revision.text}\n\n${revision.source}`) return item;
+    const content=detailedRevisionContent(item); if (!content) return item; changed=true; return {...item,content};
+  });
+  if (changed) { try { localStorage.setItem('sf-subject-items',JSON.stringify(next)); subjectItems=next; } catch { /* Keep the original notes if storage is unavailable. */ } }
+}
+upgradeUneditedRevisionNotes();
 function renderRevisionSections(container, item, revision) {
-  const canonical = `${revision.text}\n\n${revision.source}`;
-  if (item.content !== canonical) {
+  const canonical = `${revision.text}\n\n${revision.source}`, detailed = detailedRevisionContent(item);
+  if (item.content !== canonical && item.content !== detailed) {
     const edited = document.createElement('p'); edited.className='revision-edited'; edited.textContent=item.content; container.append(edited); return;
   }
   revision.text.split('\n').forEach((paragraph,index) => {
@@ -421,6 +466,12 @@ function renderRevisionSections(container, item, revision) {
     } else { body=document.createElement('p'); body.textContent=text; }
     section.append(heading,body); container.append(section);
   });
+  if (item.content === detailed && revision.extra) {
+    [['Understand more',revision.extra[0]],['Practice • with answer',revision.extra[1]]].forEach(([label,text])=>{
+      const section=document.createElement('section'); section.className='revision-section'; if (label.startsWith('Practice')) section.classList.add('revision-check');
+      const title=document.createElement('h4'); title.textContent=label; const paragraph=document.createElement('p'); paragraph.textContent=text; section.append(title,paragraph); container.append(section);
+    });
+  }
   const source = document.createElement('p'); source.className='revision-source'; source.textContent=revision.source; container.append(source);
 }
 function renderSubjectWorkspace() {

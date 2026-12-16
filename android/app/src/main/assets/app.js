@@ -229,6 +229,69 @@ $('#import-maths-material')?.addEventListener('click', () => {
   }
 });
 
+// Revision notes from the supplied Democratic Politics-II and Economics chapters.
+const socialRevision = [
+  {section:'Political Science',n:1,title:'Power Sharing',file:'jess401.pdf',pages:'2–9',text:`Power sharing distributes authority rather than concentrating it in one place. Belgium used accommodation between language communities; Sri Lanka’s majoritarian policies created tension among communities.
+Prudential reasons: sharing can reduce conflict and support stability. Moral reason: sharing power is part of democracy because people have a right to participate.
+Forms include sharing among organs of government, levels of government, social groups, and political parties or pressure groups.
+Review: How do prudential and moral reasons for power sharing differ?`},
+  {section:'Political Science',n:2,title:'Federalism',file:'jess402.pdf',pages:'2–6, 12–14',text:`Federalism divides powers between different levels of government. Each level has powers over specified subjects, and the Constitution protects this division.
+India’s Union, State and Concurrent Lists distribute subjects; residuary powers rest with the Union. Courts interpret constitutional disputes.
+Decentralisation transfers power to local governments. Constitutional changes in 1992 strengthened rural and urban local bodies, including regular elections and reservations.
+Review: Distinguish the Union List from the Concurrent List; why is decentralisation useful?`},
+  {section:'Political Science',n:3,title:'Gender, Religion and Caste',file:'jess403.pdf',pages:'2–3, 7–13',text:`Gender divisions involve unequal social roles and opportunities, not simply biological differences. Demands for equal rights and representation can make democracy more inclusive.
+Communalism treats religion as the sole basis of political community and may promote exclusion or conflict. India’s constitutional framework protects freedom of religion and treats religions without establishing an official state religion.
+Caste inequalities persist, but caste does not alone determine electoral outcomes: voters have multiple concerns and identities.
+Review: Explain one way in which gender inequality or caste inequality appears in public life.`},
+  {section:'Political Science',n:4,title:'Political Parties',file:'jess404.pdf',pages:'2–5, 12–16',text:`A political party is a group that comes together to contest elections and exercise political power around shared policies. Parties nominate candidates, offer policies, form or oppose governments and shape public opinion.
+Parties connect citizens and government, but may face challenges including weak internal democracy, dynastic succession, money and muscle power, and limited meaningful choices.
+Reforms and active citizen participation can improve accountability; reforms should be assessed by how they work in practice.
+Review: Name two functions of parties and explain one challenge they face.`},
+  {section:'Political Science',n:5,title:'Outcomes of Democracy',file:'jess405.pdf',pages:'2–10',text:`Democracy is assessed through accountable, responsive and legitimate government, as well as its effects on economic well-being, inequality, social diversity, dignity and freedom.
+Democratic decisions involve discussion and can take time; procedures and public scrutiny help make governments answerable. Elections alone do not guarantee that all expectations are met.
+Democracy can accommodate differences, but economic inequalities may persist. Respect for equal dignity and freedom is central to democratic life.
+Review: Why can political equality coexist with economic inequality?`},
+  {section:'Economics',n:1,title:'Development',file:'jess201.pdf',pages:'3–15',text:`Different people can have different development goals; one person’s goal can conflict with another’s. Income matters, but security, equality, freedom and respect also matter.
+Per capita income = total income ÷ population. It helps compare averages but does not show how income is distributed. Health, education and public facilities are also important indicators.
+Sustainable development meets present needs while considering future generations and the limits of natural resources.
+Review: Why is per capita income alone insufficient to compare development?`},
+  {section:'Economics',n:2,title:'Sectors of Indian Economy',file:'jess202.pdf',pages:'3–10, 13–18',text:`Primary activities use natural resources; secondary activities transform materials into goods; tertiary activities provide services supporting production and daily life.
+Organised and unorganised sectors differ in registration, rules and working protections; public and private sectors differ by ownership. These are different ways to classify activities.
+Disguised unemployment occurs when more people work than are needed, so some workers could leave without reducing output. Productive opportunities and public investment can help address underemployment.
+Review: Give one example each of primary, secondary and tertiary work.`},
+  {section:'Economics',n:3,title:'Money and Credit',file:'jess203.pdf',pages:'2–8, 11–14',text:`Money acts as a medium of exchange and avoids the need for a double coincidence of wants in barter. Currency and demand deposits are modern forms discussed in the chapter.
+Banks accept deposits and extend loans. Terms of credit can include interest, collateral, documentation and repayment conditions; credit can support activity but may also create debt problems.
+Formal lenders include banks and cooperatives; informal lenders include moneylenders and traders. The Reserve Bank of India supervises formal banks. Self-help groups can help members save and access credit.
+Review: What is collateral, and why do the terms of credit matter?`}
+];
+$('#import-social-material')?.addEventListener('click', () => {
+  const status=$('#import-social-status'); status.textContent='Adding Social Science chapters and notes…';
+  let oldSubjects, oldItems; const previousSubjects=subjects, previousItems=subjectItems; let wroteSubjects=false;
+  try {
+    oldSubjects=localStorage.getItem('sf-subjects'); oldItems=localStorage.getItem('sf-subject-items');
+    const nextSubjects=subjects.map(subject=>({...subject,chapters:Array.isArray(subject.chapters)?subject.chapters.map(chapter=>({...chapter})):[]}));
+    let social=nextSubjects.find(subject=>typeof subject.name==='string' && ['social science','social studies','sst'].includes(subject.name.trim().toLocaleLowerCase()));
+    if (!social) { social={id:`social-${Date.now()}-${Math.random()}`,name:'Social Science',chapters:[]}; nextSubjects.push(social); }
+    const known=new Set(social.chapters.map(chapter=>normalizeSyllabusChapter(chapter.name)));
+    let addedChapters=0, addedNotes=0; const nextItems=[...subjectItems], now=new Date().toISOString();
+    for (const entry of socialRevision) {
+      const chapterName=`${entry.section}: ${entry.title}`, key=normalizeSyllabusChapter(chapterName);
+      if (!known.has(key)) { social.chapters.push({id:`social-ch-${entry.section}-${entry.n}-${Date.now()}-${Math.random()}`,name:chapterName,done:false}); known.add(key); addedChapters++; }
+      const sourceKey=`ncert-social-${entry.section === 'Economics' ? 'economics' : 'political-science'}-2026-27-ch-${entry.n}`;
+      if (!nextItems.some(item=>item.subjectId===social.id && item.sourceKey===sourceKey)) {
+        nextItems.push({id:`social-note-${entry.section}-${entry.n}-${Date.now()}-${Math.random()}`,subjectId:social.id,type:'note',title:`${entry.section} Ch ${entry.n}: ${entry.title}`,content:`${entry.text}\n\nSource: ${entry.file}, PDF pages ${entry.pages}. Review the textbook for details.`,tag:'social-science',favorite:false,createdAt:now,updatedAt:now,sourceKey}); addedNotes++;
+      }
+    }
+    localStorage.setItem('sf-subjects',JSON.stringify(nextSubjects)); wroteSubjects=true;
+    localStorage.setItem('sf-subject-items',JSON.stringify(nextItems)); subjects=nextSubjects; subjectItems=nextItems; renderSubjects();
+    status.textContent=addedNotes || addedChapters ? `Added ${addedChapters} chapters and ${addedNotes} notes. Open Social Science → subject workspace → Notes.` : 'These Social Science chapters and notes are already added.';
+  } catch {
+    subjects=previousSubjects; subjectItems=previousItems;
+    if (wroteSubjects) { try { if (oldSubjects===null) localStorage.removeItem('sf-subjects'); else localStorage.setItem('sf-subjects',oldSubjects); if (oldItems===null) localStorage.removeItem('sf-subject-items'); else localStorage.setItem('sf-subject-items',oldItems); } catch {} }
+    status.textContent='Could not add Social Science material. Check device storage and your existing data before retrying.';
+  }
+});
+
 function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
 function renderSubjects(openId) {
   const list = $('#subject-list');
@@ -260,7 +323,8 @@ function renderSubjects(openId) {
       remove.addEventListener('click', () => { subject.chapters = subject.chapters.filter(item => item.id !== chapter.id); storage.set('sf-subjects', subjects); renderSubjects(subject.id); });
       row.append(checkbox, label);
       const lesson = mathsRevision.find(entry => normalizeSyllabusChapter(entry.title) === normalizeSyllabusChapter(chapter.name));
-      const note = lesson && subjectItems.find(item => item.subjectId === subject.id && item.sourceKey === `ncert-maths-2026-27-ch-${lesson.n}`);
+      const socialLesson = socialRevision.find(entry => normalizeSyllabusChapter(`${entry.section}: ${entry.title}`) === normalizeSyllabusChapter(chapter.name));
+      const note = subjectItems.find(item => item.subjectId === subject.id && ((lesson && item.sourceKey === `ncert-maths-2026-27-ch-${lesson.n}`) || (socialLesson && item.sourceKey === `ncert-social-${socialLesson.section === 'Economics' ? 'economics' : 'political-science'}-2026-27-ch-${socialLesson.n}`)));
       if (note) { const open = document.createElement('button'); open.type = 'button'; open.textContent = 'View notes'; open.setAttribute('aria-label', `View notes for ${chapter.name}`);
         open.addEventListener('click', () => { selectedSubjectType = 'note'; setSubjectWorkspace(subject.id); location.hash = '#subject-workspace'; requestAnimationFrame(() => { const target = [...document.querySelectorAll('#subject-items .subject-resource')].find(item => item.dataset.itemId === note.id); target?.scrollIntoView({block:'center'}); }); }); row.append(open); }
       row.append(remove); chapters.append(row);

@@ -146,3 +146,16 @@ test('Maths material imports chapters and source-labelled notes without overwrit
   const before=w.localStorage.getItem('sf-subject-items'); click('#import-maths-material'); assert.equal(w.localStorage.getItem('sf-subject-items'),before); assert.match(q('#import-maths-status').textContent,/already added/);
   assert(q('[aria-label="View notes for Polynomials"]')); a.dom.window.close();
 });
+
+test('Social Science notes import both supplied books without replacing syllabus or progress', () => {
+  const a=app(),{w,q,click,page}=a; page('subjects'); click('#import-preboard');
+  const before=JSON.parse(w.localStorage.getItem('sf-subjects')); const social=before.find(s=>s.name==='Social Science'); assert.equal(social.chapters.length,20);
+  const saved=before.map(s=>s.id===social.id?{...s,chapters:s.chapters.map((c,i)=>i===0?{...c,done:true}:c)}:s);
+  w.localStorage.setItem('sf-subjects',JSON.stringify(saved)); a.dom.window.close();
+  const b=app({'sf-subjects':saved}),{w:win,q:query,click:press,page:route}=b; route('subjects'); press('#import-social-material');
+  const after=JSON.parse(win.localStorage.getItem('sf-subjects')); const subject=after.find(s=>s.name==='Social Science'); const notes=JSON.parse(win.localStorage.getItem('sf-subject-items'));
+  assert.equal(subject.chapters.length,20); assert(subject.chapters[0].done); assert.equal(notes.length,8);
+  assert.equal(notes.filter(n=>n.title.startsWith('Political Science')).length,5); assert.equal(notes.filter(n=>n.title.startsWith('Economics')).length,3);
+  assert(notes.every(n=>n.content.includes('Source: jess') && n.content.includes('PDF pages'))); assert(query('[aria-label="View notes for Political Science: Power Sharing"]'));
+  const snapshot=win.localStorage.getItem('sf-subject-items'); press('#import-social-material'); assert.equal(win.localStorage.getItem('sf-subject-items'),snapshot); assert.match(query('#import-social-status').textContent,/already added/); b.dom.window.close();
+});

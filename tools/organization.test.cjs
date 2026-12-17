@@ -190,3 +190,11 @@ test('book practice adds 42 answered questions without overwriting existing work
   assert.equal(items.filter(item=>item.sourceKey.startsWith('book-practice-economics')).length,6);
   const old=w.localStorage.getItem('sf-subject-items'); click('#import-book-practice'); assert.equal(w.localStorage.getItem('sf-subject-items'),old); assert.equal(JSON.parse(w.localStorage.getItem('sf-notes')),'keep this note'); a.dom.window.close();
 });
+
+test('Science starter notes and practice preserve progress and avoid duplicate imports', () => {
+  const a=app(),{w,q,click,page}=a; page('subjects'); click('#import-preboard');
+  const original=JSON.parse(w.localStorage.getItem('sf-subjects')); const science=original.find(s=>s.name==='Science'); assert.equal(science.chapters.length,13);
+  click('#import-science-material'); const subjects=JSON.parse(w.localStorage.getItem('sf-subjects')); const notes=JSON.parse(w.localStorage.getItem('sf-subject-items'));
+  assert.equal(subjects.find(s=>s.name==='Science').chapters.length,13); assert.equal(notes.length,26); assert.equal(notes.filter(n=>n.type==='note').length,13); assert.equal(notes.filter(n=>n.type==='quiz').length,13); assert(notes.filter(n=>n.type==='note').every(n=>n.content.includes('not a complete textbook')));
+  const saved=w.localStorage.getItem('sf-subject-items'); click('#import-science-material'); assert.equal(w.localStorage.getItem('sf-subject-items'),saved); assert.match(q('#import-science-status').textContent,/already added/); a.dom.window.close();
+});

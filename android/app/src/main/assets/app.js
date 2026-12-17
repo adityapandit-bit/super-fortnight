@@ -292,6 +292,61 @@ $('#import-social-material')?.addEventListener('click', () => {
   }
 });
 
+// Original practice questions based on the supplied chapters, not textbook exercises.
+const bookPractice = {
+ maths: {
+  2:[['Find the zeroes of x² − 9.','Factor: (x − 3)(x + 3) = 0. The zeroes are 3 and −3.'],['For 2x² − 6x + 4, find the sum and product of zeroes.','For ax² + bx + c: sum = −b/a = 3 and product = c/a = 2.']],
+  3:[['Solve x + y = 7 and x − y = 1.','Add the equations: 2x = 8, so x = 4 and y = 3.'],['When do two linear equations have infinitely many solutions?','When their graphs are the same line, so every point on that line satisfies both equations.']],
+  4:[['Solve x² − 7x + 12 = 0.','(x − 3)(x − 4) = 0, so x = 3 or 4.'],['How many real roots does x² + 1 = 0 have?','D = b² − 4ac = −4 < 0, so it has no real roots.']],
+  5:[['Find the 8th term of 4, 7, 10, …','a = 4, d = 3. a₈ = 4 + 7×3 = 25.'],['Find the sum of the first 10 positive integers.','a = 1, d = 1. S₁₀ = 10/2 × (2 + 9) = 55.']],
+  6:[['If DE ∥ BC, AD = 3, DB = 2 and AE = 6, find EC.','AD/DB = AE/EC, so 3/2 = 6/EC and EC = 4.'],['What does AA similarity mean?','If two angles of one triangle equal two corresponding angles of another, the triangles are similar.']],
+  7:[['Find the distance between (1, 2) and (4, 6).','Distance = √[(4−1)² + (6−2)²] = √25 = 5.'],['Find the midpoint of (−2, 4) and (6, 2).','Midpoint = ((−2+6)/2, (4+2)/2) = (2, 3).']],
+  8:[['In a right triangle with opposite side 5 and hypotenuse 13, find sin θ.','sin θ = opposite/hypotenuse = 5/13.'],['If sin θ = 3/5 for an acute angle, find cos θ.','cos²θ = 1 − 9/25 = 16/25. Since θ is acute, cos θ = 4/5.']],
+  9:[['At ground level, a tower is 15 m away and its angle of elevation is 45°. Find its height.','tan 45° = h/15 = 1, so h = 15 m.'],['What is an angle of depression?','The angle between the horizontal and the line of sight to an object below the observer.']],
+  10:[['A tangent touches a circle at A and OA is its radius. Find the angle between OA and the tangent.','The radius at the point of contact is perpendicular to the tangent, so the angle is 90°.'],['PA and PB are tangents from P. If PA = 9 cm, find PB.','Tangents from the same external point are equal, so PB = 9 cm.']],
+  11:[['Find the area of a 90° sector of radius 4 cm.','Area = (90/360)π(4²) = 4π cm².'],['Find the arc length of a 180° sector of radius 7 cm.','Arc length = (180/360)×2π×7 = 7π cm.']],
+  12:[['Find the volume of a cylinder of radius 2 cm and height 5 cm.','V = πr²h = π×4×5 = 20π cm³.'],['Why is a shared face excluded from exposed surface area?','It lies inside the joined object, so it is not part of the outer surface.']],
+  13:[['Find the mean for values 2 and 4 with frequencies 1 and 3.','Mean = (1×2 + 3×4)/(1+3) = 14/4 = 3.5.'],['What is cumulative frequency?','It is the running total of the frequencies up to and including a class.']],
+  14:[['A fair die is rolled. Find the probability of an odd number.','Favourable outcomes are 1, 3 and 5. P = 3/6 = 1/2.'],['If P(E) = 0.3, find P(not E).','Complement rule: P(not E) = 1 − 0.3 = 0.7.']]
+ },
+ social: {
+  'political-science-1':[['Give one prudential reason for power sharing.','It can reduce conflict among social groups and support political stability.'],['Distinguish horizontal and vertical power sharing.','Horizontal sharing is among institutions at the same level; vertical sharing is among different levels of government.']],
+  'political-science-2':[['What is federalism?','A system in which the constitution divides governmental powers between different levels of government.'],['What is decentralisation?','It is the transfer of powers and responsibilities to local levels of government.']],
+  'political-science-3':[['What is meant by gender division?','It refers to socially assigned unequal roles and opportunities, not merely biological differences.'],['Why does caste alone not decide every election?','Voters have different identities and concerns, and consider parties, candidates and issues as well.']],
+  'political-science-4':[['State two functions of political parties.','They contest elections and present policies; they may also form government or act as opposition.'],['Name one challenge faced by political parties.','Lack of internal democracy can limit ordinary members’ participation in decisions.']],
+  'political-science-5':[['How can citizens hold a democratic government accountable?','They can question decisions and choose or replace representatives through elections, alongside institutional checks.'],['Does political equality automatically eliminate economic inequality?','No. Equal voting rights do not by themselves ensure equal income or wealth.']],
+  'economics-1':[['What is per capita income?','Total income divided by population. It is an average, not a measure of distribution.'],['Why consider health and education alongside income?','Development also concerns quality of life, and income alone does not show access to these facilities.']],
+  'economics-2':[['Give an example of each economic sector.','Farming is primary, manufacturing cloth is secondary, and transport is tertiary.'],['Explain disguised unemployment.','More workers are engaged than are needed, so some could leave without reducing output.']],
+  'economics-3':[['What is collateral?','An asset a borrower offers as security that the lender may use if the loan is not repaid under its terms.'],['How does money help exchange?','It acts as a medium of exchange, avoiding the need for a double coincidence of wants in barter.']]
+ }
+};
+$('#import-book-practice')?.addEventListener('click',()=>{
+  const status=$('#import-book-practice-status'); let oldSubjects, oldItems, wroteSubjects=false; const previousSubjects=subjects,previousItems=subjectItems;
+  try {
+    oldSubjects=localStorage.getItem('sf-subjects'); oldItems=localStorage.getItem('sf-subject-items');
+    const nextSubjects=subjects.map(subject=>({...subject,chapters:Array.isArray(subject.chapters)?subject.chapters.map(chapter=>({...chapter})):[]}));
+    const getSubject=(name,aliases)=>{let found=nextSubjects.find(s=>typeof s.name==='string'&&aliases.includes(s.name.trim().toLocaleLowerCase())); if(!found){found={id:`practice-${Date.now()}-${Math.random()}`,name,chapters:[]};nextSubjects.push(found)} return found;};
+    const math=getSubject('Mathematics',['mathematics','maths','math']), social=getSubject('Social Science',['social science','social studies','sst']);
+    const nextItems=[...subjectItems], now=new Date().toISOString(); let added=0;
+    function addQuestions(subject,entry,kind,pairs) {
+      const chapter=kind==='maths'?entry.title:`${entry.section}: ${entry.title}`;
+      const known=new Set(subject.chapters.map(c=>normalizeSyllabusChapter(c.name)));
+      if (!known.has(normalizeSyllabusChapter(chapter))) subject.chapters.push({id:`practice-ch-${Date.now()}-${Math.random()}`,name:chapter,done:false});
+      pairs.forEach(([question,answer],index)=>{
+        const key=`book-practice-${kind}-${entry.n}-${index+1}`;
+        if(nextItems.some(item=>item.subjectId===subject.id && item.sourceKey===key)) return;
+        const source=kind==='maths'?`jemh1${String(entry.n).padStart(2,'0')}.pdf`:entry.file;
+        nextItems.push({id:`practice-${Date.now()}-${Math.random()}`,subjectId:subject.id,type:'quiz',title:`${chapter}: ${question}`.slice(0,180),content:`${answer}\n\nSource chapter: ${source}. Question created for practice.`,tag:'practice',favorite:false,createdAt:now,updatedAt:now,sourceKey:key}); added++;
+      });
+    }
+    mathsRevision.forEach(entry=>addQuestions(math,entry,'maths',bookPractice.maths[entry.n]||[]));
+    socialRevision.forEach(entry=>{const section=entry.section==='Economics'?'economics':'political-science'; addQuestions(social,entry,section,bookPractice.social[`${section}-${entry.n}`]||[])});
+    localStorage.setItem('sf-subjects',JSON.stringify(nextSubjects)); wroteSubjects=true; localStorage.setItem('sf-subject-items',JSON.stringify(nextItems));
+    subjects=nextSubjects; subjectItems=nextItems; renderSubjects();
+    status.textContent=added?`Added ${added} questions with answers. Open Mathematics or Social Science → subject workspace → Quizzes.`:'These practice questions are already added. Open the subject workspace → Quizzes.';
+  } catch { subjects=previousSubjects; subjectItems=previousItems; if(wroteSubjects){try{if(oldSubjects===null)localStorage.removeItem('sf-subjects');else localStorage.setItem('sf-subjects',oldSubjects);if(oldItems===null)localStorage.removeItem('sf-subject-items');else localStorage.setItem('sf-subject-items',oldItems)}catch{}} status.textContent='Could not add practice. Check device storage and existing data before retrying.'; }
+});
+
 function saveSubjects() { storage.set('sf-subjects', subjects); renderSubjects(); }
 function renderSubjects(openId) {
   const list = $('#subject-list');

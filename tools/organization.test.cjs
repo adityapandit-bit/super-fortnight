@@ -181,3 +181,12 @@ test('detailed note upgrade preserves user edits, favourites and other notes', (
   assert(updated[0].content.includes('Understand more:')); assert.equal(updated[0].favorite,true); assert.equal(updated[0].updatedAt,'2026-02-01');
   assert.equal(updated[1].content,'My carefully edited notes'); assert.equal(updated.length,21); next.dom.window.close();
 });
+
+test('book practice adds 42 answered questions without overwriting existing work', () => {
+  const a=app({'sf-notes':'keep this note'}),{w,click,page}=a; page('subjects'); click('#import-preboard'); click('#import-book-practice');
+  const items=JSON.parse(w.localStorage.getItem('sf-subject-items')); assert.equal(items.length,42); assert(items.every(item=>item.type==='quiz' && item.content.includes('Source chapter:') && item.title.length<=180));
+  assert.equal(items.filter(item=>item.sourceKey.startsWith('book-practice-maths')).length,26);
+  assert.equal(items.filter(item=>item.sourceKey.startsWith('book-practice-political-science')).length,10);
+  assert.equal(items.filter(item=>item.sourceKey.startsWith('book-practice-economics')).length,6);
+  const old=w.localStorage.getItem('sf-subject-items'); click('#import-book-practice'); assert.equal(w.localStorage.getItem('sf-subject-items'),old); assert.equal(JSON.parse(w.localStorage.getItem('sf-notes')),'keep this note'); a.dom.window.close();
+});
